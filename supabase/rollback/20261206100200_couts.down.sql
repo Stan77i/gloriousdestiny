@@ -5,6 +5,8 @@
 -- À appliquer après 20261206100300_ventes_paiements_depenses.down.sql.
 begin;
 
+drop function if exists public.valoriser_reception(jsonb);
+drop function if exists public.lister_receptions(integer);
 drop function if exists public.definir_cout(uuid, integer, text, text);
 drop function if exists private.integrer_cout(uuid, integer, integer, integer, text, uuid, text, text);
 drop function if exists private.cout_actuel(uuid);
@@ -93,6 +95,11 @@ $function$
 ;
 revoke all on function public.receptionner(jsonb) from public, anon;
 grant execute on function public.receptionner(jsonb) to authenticated;
+drop function if exists private.repartir_frais(integer, jsonb);
+
+-- Droits de lecture d'avant : toute la table (colonnes comprises) pour le personnel autorisé par la RLS.
+revoke all on public.receptions, public.reception_lignes from authenticated;
+grant select on public.receptions, public.reception_lignes to authenticated;
 
 do $$
 declare
@@ -118,6 +125,9 @@ begin
       ('receptions', 'mode_paiement', 'mode_paiement is not null'),
       ('receptions', 'note', 'note is not null'),
       ('receptions', 'total_fcfa', 'total_fcfa is not null'),
+      ('receptions', 'valorisee_at', 'valorisee_at is not null'),
+      ('receptions', 'valorisee_par', 'valorisee_par is not null'),
+      ('receptions', 'cle_valorisation', 'cle_valorisation is not null'),
       ('reception_lignes', 'part_frais_fcfa', 'part_frais_fcfa <> 0'),
       ('reception_lignes', 'cout_revient_unitaire_fcfa', 'cout_revient_unitaire_fcfa is not null')
     ) x(tbl, col, rempli) loop

@@ -6,6 +6,8 @@
 begin;
 
 drop trigger if exists mouvements_stock_figer_cout on public.mouvements_stock;
+drop trigger if exists commande_lignes_tracer_retour on public.commande_lignes;
+drop function if exists private.tracer_retour_commande();
 
 -- Nouvelles RPC.
 drop function if exists public.enregistrer_vente(jsonb);
@@ -83,7 +85,7 @@ begin
   execute format('create schema %I', v_schema);
   execute format('revoke all on schema %I from public', v_schema);
   foreach t in array array['ventes', 'vente_lignes', 'vente_lignes_couts', 'vente_retours', 'vente_retour_lignes',
-                           'paiements', 'depenses'] loop
+                           'paiements', 'depenses', 'commande_retours'] loop
     continue when to_regclass('public.' || t) is null;
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on public.%I', p.policyname, t);

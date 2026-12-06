@@ -169,6 +169,22 @@ create table public.depenses (
 );
 create index depenses_date_idx on public.depenses (date_depense);
 
+-- Retours des commandes en ligne, datés : le chiffre d'affaires d'une période en déduit le montant
+-- à la date du retour (revendable ou non). Alimenté par un déclencheur sur commande_lignes.quantite_retournee,
+-- sans modifier retourner_commande. Les retours antérieurs à cette migration restent lisibles dans
+-- commande_historique (aucune reprise de données).
+create table public.commande_retours (
+  id uuid primary key default gen_random_uuid(),
+  commande_id uuid not null references public.commandes (id),
+  commande_ligne_id uuid not null references public.commande_lignes (id),
+  quantite integer not null check (quantite > 0),
+  montant_fcfa integer not null check (montant_fcfa >= 0),
+  auteur_id uuid references auth.users (id),
+  created_at timestamptz not null default now()
+);
+create index commande_retours_commande_idx on public.commande_retours (commande_id);
+create index commande_retours_date_idx on public.commande_retours (created_at);
+
 -- ---------------------------------------------------------------------------
 -- Sécurité : RLS, aucune écriture directe (RPC uniquement), aucune suppression.
 -- ---------------------------------------------------------------------------
@@ -176,7 +192,8 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'ventes', 'vente_lignes', 'vente_lignes_couts', 'vente_retours', 'vente_retour_lignes', 'paiements', 'depenses'
+    'ventes', 'vente_lignes', 'vente_lignes_couts', 'vente_retours', 'vente_retour_lignes', 'paiements', 'depenses',
+    'commande_retours'
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
@@ -207,6 +224,8 @@ create policy paiements_lecture on public.paiements for select to authenticated
   using ((select private.peut('ventes.voir')) or (commande_id is not null and (select private.peut('paiements.enregistrer'))));
 create policy depenses_lecture on public.depenses for select to authenticated
   using ((select private.peut('finances.voir')));
+create policy commande_retours_lecture on public.commande_retours for select to authenticated
+  using ((select private.peut('ventes.voir')));
 
 create trigger ventes_updated_at before update on public.ventes
   for each row execute function private.set_updated_at();
@@ -218,6 +237,26 @@ create trigger vente_retours_immuable before update on public.vente_retours
   for each row execute function private.interdire_modification();
 create trigger vente_retour_lignes_immuable before update on public.vente_retour_lignes
   for each row execute function private.interdire_modification();
+create trigger commande_retours_immuable before update on public.commande_retours
+  for each row execute function private.interdire_modification();
+
+create or replace function private.tracer_retour_commande()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.quantite_retournee > old.quantite_retournee then
+    insert into public.commande_retours (commande_id, commande_ligne_id, quantite, montant_fcfa, auteur_id)
+    values (new.commande_id, new.id, new.quantite_retournee - old.quantite_retournee,
+            (new.quantite_retournee - old.quantite_retournee) * new.prix_unitaire_snapshot_fcfa, (select auth.uid()));
+  end if;
+  return new;
+end;
+$$;
+create trigger commande_lignes_tracer_retour after update of quantite_retournee on public.commande_lignes
+  for each row execute function private.tracer_retour_commande();
 
 -- Un paiement ou une dépense validés ne changent plus, sauf leur passage à « annulé(e) ».
 create or replace function private.controler_annulation_seule()
@@ -1387,7 +1426,7 @@ begin
     'private.figer_cout_mouvement()', 'private.generer_reference_vente()', 'private.controler_mode_paiement(text, text)',
     'private.instant_appareil(text)', 'private.recalculer_paiement_vente(uuid)', 'private.recalculer_paiement_commande(uuid)',
     'private.liste_paiements(uuid, uuid)', 'private.resume_vente(uuid)', 'private.controler_correction_vente(public.ventes)',
-    'private.controler_annulation_seule()'
+    'private.controler_annulation_seule()', 'private.tracer_retour_commande()'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;

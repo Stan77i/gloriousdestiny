@@ -9,12 +9,12 @@ de dépenses et de finances relèvent des phases suivantes.
 
 ## 1. Migrations
 
-| Fichier                                        | Contenu                                                                                                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261206100000_permissions.sql`               | `private.peut(permission)` ; masquage des coûts dans `analyse_produits()` et `tableau_de_bord()`                                                                                    |
-| `20261206100100_referentiels_commerce.sql`     | tables `modes_paiement`, `categories_depenses` ; plafond de remise ; contraintes élargies (paiement partiel, nouveaux types de mouvements) ; `regler_remise_max()`                  |
-| `20261206100200_couts.sql`                     | coût moyen pondéré (`couts_variantes`, `couts_historique`, `mouvements_couts`, `commande_lignes_couts`) ; frais annexes de réception ; `definir_cout()` ; `receptionner()` enrichie |
-| `20261206100300_ventes_paiements_depenses.sql` | `ventes`, `vente_lignes`, `vente_lignes_couts`, `vente_retours`, `vente_retour_lignes`, `paiements`, `depenses` ; RPC de vente, retour, annulation, paiement, dépense, reçu         |
+| Fichier                                        | Contenu                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261206100000_permissions.sql`               | `private.peut(permission)` ; masquage des coûts dans `analyse_produits()` et `tableau_de_bord()`                                                                                                                                                                                 |
+| `20261206100100_referentiels_commerce.sql`     | tables `modes_paiement`, `categories_depenses` ; plafond de remise ; contraintes élargies (paiement partiel, nouveaux types de mouvements) ; `regler_remise_max()`                                                                                                               |
+| `20261206100200_couts.sql`                     | coût moyen pondéré (`couts_variantes`, `couts_historique`, `mouvements_couts`, `commande_lignes_couts`) ; frais annexes de réception ; `definir_cout()` ; `receptionner()` enrichie ; `valoriser_reception()`, `lister_receptions()` ; coûts des réceptions fermés au rôle stock |
+| `20261206100300_ventes_paiements_depenses.sql` | `ventes`, `vente_lignes`, `vente_lignes_couts`, `vente_retours`, `vente_retour_lignes`, `paiements`, `depenses` ; RPC de vente, retour, annulation, paiement, dépense, reçu ; `commande_retours` (retours de commandes datés)                                                    |
 
 Toutes sont **additives** : aucune table, colonne ou donnée existante n'est supprimée ; les contraintes
 modifiées sont seulement élargies (toute valeur valide avant l'est encore). Les commandes déjà payées
@@ -36,6 +36,23 @@ sont recopiées dans `paiements` (`origine = 'reprise'`), sans modifier les comm
 tables séparées, lisibles avec `couts.voir` seulement. `analyse_produits()` renvoie `cout_unitaire_fcfa = null`
 et `tableau_de_bord()` renvoie `stock.valeur_fcfa = null` aux rôles sans `couts.voir` (les fonctions
 d'origine sont conservées intactes dans `private`).
+
+**Coûts d'achat des réceptions** : réservés à la propriétaire et à l'administration, **sans exception** pour le rôle
+stock. Le rôle stock réceptionne, lit les quantités et les mouvements, déclare pertes et inventaires, mais :
+
+- `receptionner()` refuse (`ACCES_REFUSE`) tout coût unitaire, frais annexes ou mode de paiement venant d'un compte
+  sans `couts.modifier` ; la réception sans coût passe et se marque « à valoriser » ;
+- les colonnes de coût (`receptions.total_fcfa`, `frais_annexes_fcfa`, `mode_paiement`, `valorisee_par`,
+  `cle_valorisation` ; `reception_lignes.cout_unitaire_fcfa`, `part_frais_fcfa`, `cout_revient_unitaire_fcfa`) ne sont
+  plus lisibles par l'API (droits par colonne : tous les comptes partagent le rôle `authenticated`, la RLS ne peut pas
+  masquer une colonne) ;
+- `lister_receptions()` (stock, admin, propriétaire) renvoie l'historique ; les coûts n'y figurent qu'avec `couts.voir` ;
+- `valoriser_reception()` (`couts.modifier`) saisit après coup les coûts d'une réception faite par le rôle stock :
+  un coût par article, frais répartis, coût moyen mis à jour pour les unités encore en stock ; une seule fois par
+  réception ; idempotente.
+
+L'écran de saisie des coûts après réception est prévu en phase 2 ; d'ici là, la propriétaire ou l'administration
+saisissent les coûts directement dans le formulaire de réception (le champ est masqué aux autres rôles).
 
 **Données financières** : dépenses lisibles avec `finances.voir` (propriétaire, administration) ; ventes et
 encaissements de la boutique avec `ventes.voir` ; la logistique ne lit que les paiements des commandes en ligne.
@@ -73,8 +90,40 @@ Montants en FCFA entiers ; aucun calcul financier côté navigateur.
   Un changement ultérieur du CMP ne modifie jamais une marge passée.
 - **Dépenses** : hors achats de marchandises (ceux-ci passent par les réceptions et deviennent un coût à la vente).
 
-Chiffre d'affaires (préparé pour la phase finances) = ventes validées − retours + commandes en ligne expédiées.
-Encaissements datés à `recu_at`.
+### Indicateurs financiers par période
+
+Le chiffre d'affaires et l'argent ne tombent pas à la même date (vente de novembre payée en partie en novembre,
+soldée en décembre ; commande payée avant son expédition). **Aucune égalité « CA − encaissé = reste dû » n'est
+imposée sur une période.** Quatre indicateurs distincts, chacun daté par son propre événement :
+
+| Indicateur                       | Définition                                                                                                                                                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chiffre d'affaires de la période | ventes boutique datées de la période (`date_vente`) + commandes en ligne **expédiées** dans la période (`livraisons.expediee_at`) − retours et annulations de ventes à **leur** date (`vente_retours`) − retours de commandes à leur date (`commande_retours`) |
+| Encaissements de la période      | paiements valides « encaissement » reçus dans la période (`recu_at`)                                                                                                                                                                                           |
+| Remboursements de la période     | paiements valides « remboursement » effectués dans la période (`recu_at`)                                                                                                                                                                                      |
+| Créances à une date              | pour chaque vente ou commande : CA reconnu avant la date − (encaissé − remboursé) avant la date ; somme des soldes positifs. Les soldes négatifs sont des **avances clientes** (payé avant expédition, trop-perçu non encore rendu).                           |
+
+- Un paiement annulé (erreur de saisie) ne compte jamais ; une période close n'est jamais réécrite (retours et
+  annulations comptent à leur date, pas à celle de la vente).
+- Une commande en ligne ne s'annule qu'avant expédition : elle n'entre jamais dans le CA ; l'argent reçu est une avance
+  jusqu'à son remboursement (`ajouter_paiement`, sens `remboursement`).
+- Retour d'une commande livrée : `retourner_commande` (ancienne RPC, inchangée) n'impose pas de remboursement ; le
+  montant retourné sort du CA à sa date, et ce qui a été payé reste une avance jusqu'au remboursement enregistré.
+- Seule identité vraie sur toute période :
+  `(créances − avances)(fin) − (créances − avances)(début) = CA − encaissements + remboursements`.
+  En cumul depuis l'origine, sans avance en cours, elle se réduit à « CA − encaissé net = reste dû ».
+
+Exemple testé (`rapprochement_financier.test.sql`, prix 10 000) : P1 = il y a 25 à 10 jours, P2 = depuis 10 jours.
+
+| Indicateur         | P1     | P2      |
+| ------------------ | ------ | ------- |
+| Chiffre d'affaires | 80 000 | −20 000 |
+| Encaissements      | 65 000 | 35 000  |
+| Remboursements     | 0      | 40 000  |
+| Créances (fin)     | 35 000 | 0       |
+| Avances (fin)      | 20 000 | 0       |
+
+(P1 : 80 000 − 65 000 = 15 000, mais 35 000 de créances et 20 000 d'avances : 35 000 − 20 000 − 0 = 15 000.)
 
 ## 4. Stock
 
@@ -99,13 +148,15 @@ une clé déjà utilisée pour une **autre** opération est refusée (`CONFLIT_I
 | `ajouter_paiement(jsonb)`                                        | `paiements.enregistrer`                                 | `vente_id \| commande_id`, `mode`, `montant_fcfa`, `reference?`, `sens?`, `recu_at?`, `cle_idempotence`                                                                                                                                                                                                        |
 | `annuler_paiement(id, motif, cle)`                               | `paiements.annuler`                                     |                                                                                                                                                                                                                                                                                                                |
 | `enregistrer_paiement(...)` (ancienne)                           | inchangée (`ventes`, `logistique`)                      | même signature ; trace aussi dans `paiements` ; accepte en plus tout mode actif                                                                                                                                                                                                                                |
-| `receptionner(jsonb)` (ancienne)                                 | inchangée                                               | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note`                                                                                                                                                                                                                                    |
+| `receptionner(jsonb)` (ancienne)                                 | inchangée ; coûts, frais et mode : `couts.modifier`     | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note`                                                                                                                                                                                                                                    |
+| `valoriser_reception(jsonb)`                                     | `couts.modifier`                                        | `reception_id`, `cle_idempotence`, `lignes[{variante_id, cout_unitaire_fcfa}]` (une par article), `frais_annexes_fcfa?`, `mode_paiement?`                                                                                                                                                                      |
+| `lister_receptions(limite?)`                                     | stock, admin, propriétaire                              | coûts renvoyés seulement avec `couts.voir` ; `a_valoriser`                                                                                                                                                                                                                                                     |
 | `definir_cout(variante, coût, motif, cle)`                       | `couts.modifier`                                        |                                                                                                                                                                                                                                                                                                                |
 | `enregistrer_depense(jsonb)` / `annuler_depense(id, motif, cle)` | `depenses.enregistrer`                                  | `categorie`, `montant_fcfa`, `mode`, `description`, `date_depense?`, `justificatif_chemin?`, `cle_idempotence`                                                                                                                                                                                                 |
 | `obtenir_vente(id)` / `recu_vente(id)`                           | `ventes.voir`                                           | détail sans coût ; reçu texte prêt pour WhatsApp                                                                                                                                                                                                                                                               |
 | `regler_remise_max(pourcent)`                                    | `parametres.remise`                                     |                                                                                                                                                                                                                                                                                                                |
 
-Erreurs : préfixes existants + `VENTE_INTROUVABLE`, `PAIEMENT_INTROUVABLE`, `DEPENSE_INTROUVABLE`, `CONFLIT_IDEMPOTENCE` (reconnus par
+Erreurs : préfixes existants + `VENTE_INTROUVABLE`, `PAIEMENT_INTROUVABLE`, `DEPENSE_INTROUVABLE`, `RECEPTION_INTROUVABLE`, `CONFLIT_IDEMPOTENCE` (reconnus par
 `src/lib/errors/versErreurApp.ts`). Aucune écriture directe dans les nouvelles tables (RLS + droits retirés).
 Historique immuable : pas de suppression ; un paiement ou une dépense ne peut que passer à « annulé ».
 
@@ -117,7 +168,11 @@ Historique immuable : pas de suppression ; un paiement ou une dépense ne peut q
   des nouveaux mouvements (sinon le journal du stock planterait sur une vente en boutique) ; filtre « Vente boutique ».
 - `src/pages/admin/PageAdminCommande.tsx` : panneau « Paiement partiel ».
 - `src/lib/errors/versErreurApp.ts` : nouveaux préfixes.
-- `src/types/database.ts` **n'a pas été régénéré** (accès au projet Supabase requis) : les nouvelles RPC n'y figurent pas.
+- `src/services/stock.service.ts` : l'historique des réceptions passe par `lister_receptions()` (les colonnes de coût
+  ne sont plus lisibles directement) ; `src/features/stock-admin/ModalesStock.tsx` : champ « coût » affiché à la
+  propriétaire et à l'administration seulement (`voitCouts`, `src/domain/roles.ts`).
+- `src/types/database.ts` **n'a pas été régénéré** (accès au projet Supabase requis) : seule `lister_receptions` y a été
+  ajoutée à la main ; les autres nouvelles RPC n'y figurent pas.
   À régénérer (`supabase gen types`) après application en production, avant la phase 2.
 
 ## 7. Tests
@@ -130,6 +185,12 @@ Historique immuable : pas de suppression ; un paiement ou une dépense ne peut q
   tardive (vendeuse et admin refusées, propriétaire acceptée) ; commande payée en plusieurs fois, coût figé à
   l'expédition ; ancienne `enregistrer_paiement` ; dépenses ; plafond réglé à 30 % ; anonyme refusé ; historique immuable ;
   sorties typées.
+- `supabase/tests/rapprochement_financier.test.sql` (nouveau) : indicateurs par période (CA, encaissements,
+  remboursements, créances et avances à une date) sur ventes, commandes en ligne, retours et annulations ; identité de
+  rapprochement vérifiée par période ; preuve que « CA − encaissé = reste dû » est faux par période ; paiement annulé.
+- `supabase/tests/stock.test.sql` (adapté) : le rôle stock réceptionne sans coût ; coût, frais ou mode refusés ;
+  colonnes de coût illisibles ; `lister_receptions` sans coût ; vendeuse refusée ; valorisation par l'administration
+  (total, coût moyen pondéré, historique, rejeu, conflit de clé, déjà valorisée, lignes incomplètes, réception inconnue).
 - `supabase/tests/tableau_de_bord.test.sql` (adapté) : la valeur du stock est vérifiée masquée pour le rôle ventes et
   exacte pour la propriétaire (même calcul qu'avant).
 - `supabase/tests/concurrence.sh` (complété) : deux ventes simultanées de la dernière unité (une seule passe) ;
@@ -164,7 +225,8 @@ Commandes : `bash scripts/test-db.sh`, `bash scripts/test-rollback.sh`, `npm run
    advisors sécurité Supabase sans nouvelle alerte ; appel de `tableau_de_bord` par un compte ventes (valeur masquée).
 4. Créer le compte propriétaire de test dédié (profil `owner`) et rejouer le scénario 2 (vente 5 × 3 000) puis l'annuler.
 5. Régénérer `src/types/database.ts`.
-6. Déployer le front (compatible avant et après migration : il n'appelle encore aucune nouvelle RPC).
+6. Déployer le front **après** la migration : l'historique des réceptions appelle `lister_receptions()` (absente
+   avant la migration) ; le reste du front est compatible avant et après.
 
 ## 10. Points ouverts
 
@@ -174,4 +236,5 @@ Commandes : `bash scripts/test-db.sh`, `bash scripts/test-rollback.sh`, `npm run
 - Hébergement Vercel : traité séparément (décision 10).
 - Fuseau horaire : le projet est configuré pour un salon à Douala (`Africa/Douala`) ; si la boutique est à Abidjan,
   changer le paramètre `fuseau_salon` et `SITE.fuseauSalon` (décision à confirmer, effet sur tout le site).
-- Le rôle stock voit les coûts d'achat des réceptions qu'il saisit (comportement antérieur, inchangé).
+- Écran de valorisation des réceptions (saisie des coûts après coup par la propriétaire) : phase 2 ; la RPC existe.
+- Retours de commandes antérieurs à la migration : non repris dans `commande_retours` (lisibles dans `commande_historique`).

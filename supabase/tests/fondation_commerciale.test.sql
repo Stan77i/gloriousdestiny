@@ -36,6 +36,10 @@ create function pg_temp.physique(n text) returns integer language sql stable as 
 create function pg_temp.disponible(n text) returns integer language sql stable as $$
   select disponible from public.stocks where variante_id = (select id from ids where nom = n) $$;
 grant execute on function pg_temp.physique(text), pg_temp.disponible(text) to anon, authenticated;
+-- Les coûts d'achat ne se lisent que par lister_receptions() (propriétaire et administration).
+create function pg_temp.reception(r uuid) returns jsonb language sql stable as $$
+  select x from jsonb_array_elements(public.lister_receptions(500)) x where (x ->> 'id')::uuid = r $$;
+grant execute on function pg_temp.reception(uuid) to anon, authenticated;
 
 -- ===========================================================================
 -- Propriétaire
@@ -62,7 +66,7 @@ insert into ids select 'reception1', public.receptionner(jsonb_build_object(
   'lignes', jsonb_build_array(jsonb_build_object('variante_id', pg_temp.id('colle'), 'quantite', 1000, 'cout_unitaire_fcfa', 1500))));
 do $$ begin
   assert pg_temp.physique('colle') = 1000, 'stock 1 000';
-  assert (select total_fcfa from public.receptions where id = pg_temp.id('reception1')) = 1500000, 'coût total 1 500 000';
+  assert (pg_temp.reception(pg_temp.id('reception1')) ->> 'total_fcfa')::integer = 1500000, 'coût total 1 500 000';
   assert (select cout_moyen_fcfa from public.couts_variantes where variante_id = pg_temp.id('colle')) = 1500, 'CMP 1 500';
   -- Rejeu (double clic, synchronisation reprise) : même réception, aucun doublon.
   assert public.receptionner(jsonb_build_object('cle_idempotence', 'p1-reception-1',
@@ -72,15 +76,16 @@ do $$ begin
 end $$;
 
 -- Frais annexes répartis au prorata de la valeur (somme exacte) + compatibilité de l'ancien format.
-select public.receptionner(jsonb_build_object(
+insert into ids select 'reception_frais', public.receptionner(jsonb_build_object(
   'cle_idempotence', 'p1-reception-frais', 'frais_annexes_fcfa', 40001,
   'lignes', jsonb_build_array(
     jsonb_build_object('variante_id', pg_temp.id('gel'), 'quantite', 100, 'cout_unitaire_fcfa', 1000),
     jsonb_build_object('variante_id', pg_temp.id('rare'), 'quantite', 20, 'cout_unitaire_fcfa', 15000))));
 do $$ begin
-  assert (select sum(part_frais_fcfa) from public.reception_lignes rl join public.mouvements_stock m
-          on m.reference_id = rl.reception_id and m.cle_idempotence = 'p1-reception-frais:1') = 40001, 'frais répartis exactement';
-  assert (select cout_revient_unitaire_fcfa from public.reception_lignes where variante_id = pg_temp.id('gel')) = 1100, 'gel 1 000 + 100 de frais';
+  assert (select sum((l ->> 'part_frais_fcfa')::integer) from jsonb_array_elements(pg_temp.reception(pg_temp.id('reception_frais')) -> 'lignes') l)
+         = 40001, 'frais répartis exactement';
+  assert (select (l ->> 'cout_revient_unitaire_fcfa')::integer from jsonb_array_elements(pg_temp.reception(pg_temp.id('reception_frais')) -> 'lignes') l
+          where (l ->> 'variante_id')::uuid = pg_temp.id('gel')) = 1100, 'gel 1 000 + 100 de frais';
   assert (select cout_moyen_fcfa from public.couts_variantes where variante_id = pg_temp.id('gel')) = 1100, 'CMP gel 1 100';
   -- « rare » avait 3 unités sans coût : CMP = coût de l'entrée, marqué estimé.
   assert (select estime from public.couts_variantes where variante_id = pg_temp.id('rare')), 'CMP estimé';

@@ -5,6 +5,8 @@ import { Alerte } from '@/components/ui/Alerte'
 import { Bouton, BoutonIcone } from '@/components/ui/Bouton'
 import { Champ, Saisie, Selection, ZoneTexte } from '@/components/ui/Champs'
 import { Modale } from '@/components/ui/Modale'
+import { voitCouts } from '@/domain/roles'
+import { useAuth } from '@/features/auth/useAuth'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import type { Fournisseur, LigneStock } from '@/services/stock.service'
 import { signe } from './libelles'
@@ -301,6 +303,9 @@ export function ModaleReception({
   onFermer: () => void
 }) {
   const fournisseurs = useFournisseurs()
+  const auth = useAuth()
+  // Coûts d'achat : propriétaire et administration seulement (la base refuse tout coût venant d'un autre rôle).
+  const saisitCouts = voitCouts(auth.statut === 'connecte' ? (auth.profil?.role ?? null) : null)
   const [cle] = useState(() => `reception-${crypto.randomUUID()}`)
   const [fournisseurId, setFournisseurId] = useState('')
   const [reference, setReference] = useState('')
@@ -323,7 +328,11 @@ export function ModaleReception({
       forme="tiroir"
       onFermer={onFermer}
       titre="Nouvelle réception"
-      description="Marchandise reçue d’un fournisseur. Chaque ligne crée une entrée de stock."
+      description={
+        saisitCouts
+          ? 'Marchandise reçue d’un fournisseur. Chaque ligne crée une entrée de stock.'
+          : 'Marchandise reçue d’un fournisseur. Chaque ligne crée une entrée de stock ; les coûts sont saisis par la propriétaire ou l’administration.'
+      }
       pied={
         <>
           <Bouton variante="fantome" onClick={onFermer}>
@@ -342,7 +351,7 @@ export function ModaleReception({
                   lignes: valides.map((l) => ({
                     varianteId: l.varianteId,
                     quantite: entier(l.quantite) ?? 0,
-                    coutUnitaire: l.cout.trim() === '' ? null : entier(l.cout),
+                    coutUnitaire: !saisitCouts || l.cout.trim() === '' ? null : entier(l.cout),
                   })),
                 },
                 `Réception enregistrée : ${String(total)} unité(s) entrée(s).`,
@@ -422,20 +431,23 @@ export function ModaleReception({
                   aria-label={`Quantité, ligne ${String(i + 1)}`}
                   inputMode="numeric"
                   placeholder="Qté"
+                  className={saisitCouts ? undefined : 'col-span-2'}
                   value={l.quantite}
                   onChange={(e) => {
                     maj(i, 'quantite', e.target.value)
                   }}
                 />
-                <Saisie
-                  aria-label={`Coût unitaire en FCFA, ligne ${String(i + 1)}`}
-                  inputMode="numeric"
-                  placeholder="Coût (FCFA)"
-                  value={l.cout}
-                  onChange={(e) => {
-                    maj(i, 'cout', e.target.value)
-                  }}
-                />
+                {saisitCouts && (
+                  <Saisie
+                    aria-label={`Coût unitaire en FCFA, ligne ${String(i + 1)}`}
+                    inputMode="numeric"
+                    placeholder="Coût (FCFA)"
+                    value={l.cout}
+                    onChange={(e) => {
+                      maj(i, 'cout', e.target.value)
+                    }}
+                  />
+                )}
               </div>
               <BoutonIcone
                 libelle={`Retirer la ligne ${String(i + 1)}`}

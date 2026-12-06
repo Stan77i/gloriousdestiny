@@ -41,7 +41,7 @@ create temp table rec as select public.receptionner(jsonb_build_object(
   'fournisseur_id', 'f0000000-0000-4000-8000-000000000001',
   'reference_fournisseur', 'BL-778',
   'lignes', jsonb_build_array(
-    jsonb_build_object('variante_id', (select wax from t), 'quantite', 10, 'cout_unitaire_fcfa', 2500),
+    jsonb_build_object('variante_id', (select wax from t), 'quantite', 10),
     jsonb_build_object('variante_id', (select mousse from t), 'quantite', 5)))) as id;
 select public.receptionner(jsonb_build_object(
   'cle_idempotence', 'test-reception-0001',
@@ -53,6 +53,58 @@ do $$ begin
   assert (select count(*) from public.reception_lignes where reception_id = (select id from rec)) = 2, 'deux lignes';
   assert (select count(*) from public.mouvements_stock where reference_id = (select id from rec) and type = 'entree') = 2, 'deux entrées';
   assert (select auteur_id from public.receptions where id = (select id from rec)) = '00000000-0000-0000-0000-0000000000c1', 'auteur tracé';
+end $$;
+
+-- 1 bis. Coûts d'achat réservés à la propriétaire et à l'administration : le rôle stock
+-- réceptionne les quantités, sans saisir ni voir aucun coût.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select pg_temp.attendre_erreur($q$select public.receptionner(jsonb_build_object('cle_idempotence', 'test-reception-cout',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'quantite', 1, 'cout_unitaire_fcfa', 2500))))$q$, 'ACCES_REFUSE');
+select pg_temp.attendre_erreur($q$select public.receptionner(jsonb_build_object('cle_idempotence', 'test-reception-frais', 'frais_annexes_fcfa', 500,
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'quantite', 1))))$q$, 'ACCES_REFUSE');
+select pg_temp.attendre_erreur($q$select public.receptionner(jsonb_build_object('cle_idempotence', 'test-reception-mode', 'mode_paiement', 'especes',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'quantite', 1))))$q$, 'ACCES_REFUSE');
+select pg_temp.attendre_erreur('select total_fcfa from public.receptions limit 1', 'permission denied');
+select pg_temp.attendre_erreur('select frais_annexes_fcfa from public.receptions limit 1', 'permission denied');
+select pg_temp.attendre_erreur('select mode_paiement from public.receptions limit 1', 'permission denied');
+select pg_temp.attendre_erreur('select cout_unitaire_fcfa from public.reception_lignes limit 1', 'permission denied');
+select pg_temp.attendre_erreur('select cout_revient_unitaire_fcfa from public.reception_lignes limit 1', 'permission denied');
+select pg_temp.attendre_erreur('select part_frais_fcfa from public.reception_lignes limit 1', 'permission denied');
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-stock',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 1))))$q$, (select id from rec), (select wax from t)), 'ACCES_REFUSE');
+do $$
+declare r jsonb := (select x from jsonb_array_elements(public.lister_receptions()) x where (x ->> 'id')::uuid = (select id from rec));
+begin
+  assert (select count(*) from public.reception_lignes where reception_id = (select id from rec) and quantite > 0) = 2, 'stock : quantités lisibles';
+  assert (select reference_fournisseur from public.receptions where id = (select id from rec)) = 'BL-778', 'stock : référence lisible';
+  assert r is not null and (r ->> 'a_valoriser')::boolean, 'stock : réception listée, à valoriser';
+  assert r -> 'total_fcfa' is null or jsonb_typeof(r -> 'total_fcfa') = 'null', 'stock : total masqué';
+  assert r -> 'frais_annexes_fcfa' is null or jsonb_typeof(r -> 'frais_annexes_fcfa') = 'null', 'stock : frais masqués';
+  assert not exists (select 1 from jsonb_array_elements(r -> 'lignes') l
+    where jsonb_typeof(l -> 'cout_unitaire_fcfa') not in ('null') and l ? 'cout_unitaire_fcfa'), 'stock : coûts des lignes masqués';
+  assert jsonb_array_length(r -> 'lignes') = 2, 'stock : deux lignes listées';
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
+select pg_temp.attendre_erreur('select public.lister_receptions()', 'ACCES_REFUSE');
+-- L'administration valorise ensuite la réception (coûts saisis après coup, quantités inchangées).
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+do $$
+declare r jsonb;
+begin
+  perform public.valoriser_reception(jsonb_build_object('reception_id', (select id from rec), 'cle_idempotence', 'test-valo-0001',
+    'frais_annexes_fcfa', 1000, 'mode_paiement', 'especes', 'lignes', jsonb_build_array(
+      jsonb_build_object('variante_id', (select wax from t), 'cout_unitaire_fcfa', 2500),
+      jsonb_build_object('variante_id', (select mousse from t), 'cout_unitaire_fcfa', 1000))));
+  r := (select x from jsonb_array_elements(public.lister_receptions()) x where (x ->> 'id')::uuid = (select id from rec));
+  assert not (r ->> 'a_valoriser')::boolean, 'admin : réception valorisée';
+  assert (r ->> 'total_fcfa')::integer = 31000, 'admin : total 10×2500 + 5×1000 + 1000 de frais';
+  assert (select (l ->> 'cout_unitaire_fcfa')::integer from jsonb_array_elements(r -> 'lignes') l
+    where (l ->> 'variante_id')::uuid = (select wax from t)) = 2500, 'admin : coût visible';
+end $$;
+reset role;
+do $$ begin
+  assert pg_temp.phys((select wax from t)) = 40 and pg_temp.phys((select mousse from t)) = 25, 'valorisation sans effet sur les quantités';
 end $$;
 
 -- 2. Le rôle ventes ne réceptionne pas, ne déclare pas de perte, ne corrige pas.
@@ -131,6 +183,55 @@ do $$ begin
   assert pg_temp.phys((select mousse from t)) = 13, 'stock après retours : ' || pg_temp.phys((select mousse from t));
   assert (select statut from public.commandes where id = (select (c ->> 'id')::uuid from cmd)) = 'retournee', 'commande entièrement retournée';
   assert (select count(*) from public.commande_historique where commande_id = (select (c ->> 'id')::uuid from cmd) and evenement = 'retour') = 2, 'retours historisés';
+end $$;
+
+-- 8. Valorisation après coup (propriétaire / administration) : règles et coût moyen.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+create temp table rec2 as select
+  public.receptionner(jsonb_build_object('cle_idempotence', 'test-reception-0002',
+    'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'quantite', 4)))) as a,
+  public.receptionner(jsonb_build_object('cle_idempotence', 'test-reception-0003',
+    'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'quantite', 1)))) as b;
+grant select on rec2 to authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-vide',
+  'lignes', '[]'::jsonb))$q$, (select a from rec2)), 'VALIDATION');
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-autre',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 100))))$q$, (select a from rec2), (select mousse from t)), 'VALIDATION');
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-inconnue',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 100))))$q$, gen_random_uuid(), (select wax from t)), 'RECEPTION_INTROUVABLE');
+reset role;
+create temp table avant_valo as select
+  (select cout_moyen_fcfa from public.couts_variantes where variante_id = (select wax from t)) as cmp,
+  pg_temp.phys((select wax from t)) as stock;
+grant select on avant_valo to authenticated;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+do $$
+declare v jsonb := jsonb_build_object('reception_id', (select a from rec2), 'cle_idempotence', 'test-valo-0002',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select wax from t), 'cout_unitaire_fcfa', 4000)));
+begin
+  assert public.valoriser_reception(v) = (select a from rec2), 'valorisation';
+  assert public.valoriser_reception(v) = (select a from rec2), 'rejeu : même résultat';
+end $$;
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-0002',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 4000))))$q$, (select b from rec2), (select wax from t)), 'CONFLIT_IDEMPOTENCE');
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-0003',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 1))))$q$, (select a from rec2), (select wax from t)), 'TRANSITION_IMPOSSIBLE');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
+select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb_build_object('reception_id', %L, 'cle_idempotence', 'test-valo-ventes',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'cout_unitaire_fcfa', 1))))$q$, (select b from rec2), (select wax from t)), 'ACCES_REFUSE');
+reset role;
+do $$
+declare av avant_valo := (select x from avant_valo x);
+begin
+  -- Les 4 unités reçues sont encore en stock : elles entrent au coût moyen pondéré.
+  assert (select cout_moyen_fcfa from public.couts_variantes where variante_id = (select wax from t))
+       = case when av.cmp is null then 4000 else round(((av.stock - 4)::numeric * av.cmp + 4 * 4000) / av.stock)::integer end, 'CMP pondéré';
+  assert (select count(*) from public.couts_historique where origine = 'valorisation' and reference_id = (select r.a from rec2 r)) = 1, 'historique tracé';
+  assert pg_temp.phys((select wax from t)) = av.stock, 'quantités inchangées';
+  assert (select count(*) from public.receptions where cle_valorisation = 'test-valo-0002') = 1, 'une seule valorisation';
 end $$;
 
 select 'TESTS STOCK PASSÉS' as resultat;

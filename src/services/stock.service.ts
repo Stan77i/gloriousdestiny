@@ -335,36 +335,27 @@ export type Reception = {
   lignes: { produit: string; quantite: number; coutUnitaire: number | null }[]
 }
 
+/**
+ * Historique des réceptions (fonction SQL lister_receptions) : les coûts n'arrivent que pour la
+ * propriétaire et l'administration ; pour le rôle stock ils valent null (quantités seulement).
+ */
 export async function listerReceptions(): Promise<Reception[]> {
-  const { data, error } = await supabase()
-    .from('receptions')
-    .select(
-      'id, date_reception, reference_fournisseur, created_at, fournisseur:fournisseurs(nom), lignes:reception_lignes(quantite, cout_unitaire_fcfa, variante:variantes(libelle, produit:produits(nom)))',
-    )
-    .order('created_at', { ascending: false })
-    .limit(50)
-    .overrideTypes<
-      {
-        id: string
-        date_reception: string
-        reference_fournisseur: string | null
-        fournisseur: { nom: string } | null
-        lignes: {
-          quantite: number
-          cout_unitaire_fcfa: number | null
-          variante: { libelle: string; produit: { nom: string } }
-        }[]
-      }[],
-      { merge: false }
-    >()
+  const { data, error } = await supabase().rpc('lister_receptions', { p_limite: 50 })
   if (error) throw versErreurApp(error)
-  return data.map((r) => ({
+  const lignes = (data ?? []) as unknown as {
+    id: string
+    date_reception: string
+    reference_fournisseur: string | null
+    fournisseur: string | null
+    lignes: { produit: string; quantite: number; cout_unitaire_fcfa: number | null }[]
+  }[]
+  return lignes.map((r) => ({
     id: r.id,
     date: r.date_reception,
-    fournisseur: r.fournisseur?.nom ?? null,
+    fournisseur: r.fournisseur,
     referenceFournisseur: r.reference_fournisseur,
     lignes: r.lignes.map((l) => ({
-      produit: l.variante.produit.nom,
+      produit: l.produit,
       quantite: l.quantite,
       coutUnitaire: l.cout_unitaire_fcfa,
     })),

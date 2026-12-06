@@ -68,12 +68,16 @@ Test principal : `supabase/tests/verification_phase1.test.sql` (sections 1 à 6)
 
 ## 5. Comptabilité
 
-Formules (vérifiées dans le test, reprises par la future page finances) :
+Formules (vérifiées dans les tests, reprises par la future page finances) :
 
-- **Chiffre d'affaires** = ventes − retours − annulations, chaque retour ou annulation compté à **sa** date (une période
-  passée n'est jamais réécrite).
-- **Encaissé** = encaissements − remboursements valides (date de réception de l'argent).
-- **Reste dû** = Σ (total − retourné − encaissé) des ventes non annulées. Toujours : CA − encaissé = reste dû.
+- **Chiffre d'affaires d'une période** = ventes boutique datées de la période + commandes en ligne expédiées dans la
+  période − retours et annulations de ventes et retours de commandes, chacun à **sa** date (une période passée n'est
+  jamais réécrite).
+- **Encaissements** et **remboursements** d'une période : paiements valides, à leur date de réception ou de versement.
+- **Créances à une date** : par document, CA reconnu avant la date − argent net reçu avant la date (soldes positifs) ;
+  les soldes négatifs sont des avances clientes.
+- **Pas d'égalité par période** entre CA, encaissé et reste dû (voir « Rapprochement par période » ci-dessous). Le
+  tableau ci-dessous est un bilan **cumulé** depuis l'origine : là seulement, sans avance en cours, CA − encaissé = reste dû.
 - **Coût des ventes** = coût figé des articles sortis − coût des articles revenus en stock ; un article retourné non
   revendable reste dans le coût (perte, chiffrée à part).
 - **Marge** = CA − coût des ventes.
@@ -95,7 +99,40 @@ coût moyen inchangé (6 000) ; stock physique exact.
 
 - **Problème** : aucun dans les données. Remarque : une vente d'un article dont le coût n'a jamais été saisi n'a pas de
   coût figé ; la future page finances devra l'afficher « coût inconnu » et non 0.
-- **Tests** : section 5 (chaque ligne du tableau et le bilan).
+- **Tests** : section 5 (chaque ligne du tableau et le bilan cumulé).
+
+### Rapprochement par période (correction demandée)
+
+- **Problème** : la règle « CA − encaissé = reste dû » était présentée comme toujours vraie ; elle est fausse sur une
+  période dès que la vente et l'argent ne tombent pas dans la même (vente de novembre soldée en décembre, commande payée
+  avant expédition). Par ailleurs, un retour de commande **non revendable** n'avait aucune trace datée (seule la quantité
+  cumulée `quantite_retournee` existait) : impossible de le placer dans une période.
+- **Corrections** : quatre indicateurs distincts (CA, encaissements, remboursements, créances et avances à une date) ;
+  table `commande_retours` alimentée par un déclencheur sur `commande_lignes.quantite_retournee` (sans modifier
+  `retourner_commande`), lisible avec `ventes.voir`, immuable, archivée par le retour arrière. Identité vérifiée :
+  `(créances − avances)(fin) − (créances − avances)(début) = CA − encaissements + remboursements`.
+- **Test** : `supabase/tests/rapprochement_financier.test.sql`.
+
+| Document | Période 1 (il y a 25 à 10 jours)            | Période 2 (aujourd'hui)                                       |
+| -------- | ------------------------------------------- | ------------------------------------------------------------- |
+| V1 (3)   | vendue 30 000, 10 000 reçus                 | soldée 20 000                                                 |
+| V2 (2)   | vendue et payée 20 000                      | 1 retournée, 10 000 remboursés                                |
+| V3 (1)   | vendue et payée 10 000                      | annulée (propriétaire), 10 000 remboursés                     |
+| C1 (1)   | payée 10 000 avant expédition               | expédiée                                                      |
+| C2 (2)   | acompte 5 000, expédiée (CA 20 000), livrée | soldée 15 000 ; 1 retournée non revendable, 10 000 remboursés |
+| C3 (1)   | payée 10 000                                | annulée avant expédition, 10 000 remboursés                   |
+
+| Indicateur         | P1     | P2      |
+| ------------------ | ------ | ------- |
+| Chiffre d'affaires | 80 000 | −20 000 |
+| Encaissements      | 65 000 | 35 000  |
+| Remboursements     | 0      | 40 000  |
+| Créances (fin)     | 35 000 | 0       |
+| Avances (fin)      | 20 000 | 0       |
+
+P1 : 80 000 − 65 000 = 15 000 ≠ 35 000 de créances ; mais 35 000 − 20 000 d'avances = 15 000 (identité vérifiée).
+P2 : (0 − 0) − (35 000 − 20 000) = −15 000 = −20 000 − 35 000 + 40 000. Le test vérifie aussi qu'annuler un paiement
+(erreur de saisie) le retire des encaissements de sa période et fait réapparaître la créance.
 
 ## 6. Confidentialité
 
@@ -104,11 +141,17 @@ coût moyen inchangé (6 000) ; stock physique exact.
   masquent les coûts ; fonctions complètes inaccessibles ; détail et reçu de vente sans coût.
 - **Problème trouvé et corrigé** : la logistique pouvait lire les encaissements de la boutique (politique de
   `paiements`) ; elle ne voit plus que les paiements des commandes en ligne.
-- **Comportements antérieurs conservés (à votre décision)** : le rôle stock voit les coûts d'achat des réceptions qu'il
-  saisit ; le tableau de bord existant montre le chiffre d'affaires des commandes au rôle ventes.
+- **Exception du rôle stock supprimée (correction demandée)** : avant, le rôle stock saisissait et lisait les coûts
+  d'achat des réceptions. Désormais les coûts d'achat, marges et données financières sont réservés à la propriétaire
+  et à l'administration : `receptionner()` refuse coût, frais et mode venant du rôle stock ; colonnes de coût des
+  réceptions illisibles par l'API (droits par colonne) ; `lister_receptions()` sans coût pour le stock ;
+  `valoriser_reception()` permet à la propriétaire ou à l'administration de saisir les coûts après coup. Le rôle stock
+  garde réceptions, quantités, mouvements, pertes et inventaires. Front : champ « coût » masqué au rôle stock.
+- **Comportement antérieur conservé (à votre décision)** : le tableau de bord existant montre le chiffre d'affaires des
+  commandes au rôle ventes.
 - **Tests** : section 6 — par rôle (ventes, stock, logistique) : 0 ligne dans chaque table de coûts et de dépenses ;
-  vendeuse : aucune réception, détail et reçu sans coût, analyse et valeur du stock masquées ; stock : ni ventes ni
-  paiements ; logistique : paiements des commandes seulement ; propriétaire et administration : accès complet ;
+  vendeuse : aucune réception, détail et reçu sans coût, analyse et valeur du stock masquées ; stock : quantités des
+  réceptions lisibles, colonnes de coût refusées, liste des réceptions sans coût, ni ventes ni paiements ; logistique : paiements des commandes seulement ; propriétaire et administration : accès complet ;
   visiteur : tout refusé.
 
 ## 7. Retour arrière
@@ -121,7 +164,8 @@ coût moyen inchangé (6 000) ; stock physique exact.
   mouvements, stocks, réceptions, clientes, produits, variantes et du journal est identique avant et après.
   Tant que des ventes boutique existent, le retour des contraintes est refusé (rien n'est modifié).
 - **Problème trouvé et corrigé** : le test rejouait la version courante du test du tableau de bord au lieu de celle
-  d'avant la phase 1 ; il prend désormais la version d'avant dans l'historique git.
+  d'avant la phase 1 ; il prend désormais la version d'avant dans l'historique git. Il fait de même pour `stock.test.sql`
+  (le rôle stock saisissait des coûts avant la phase 1) et compare aussi les droits par table et par colonne.
 
 ## Corrections annexes
 
@@ -130,6 +174,6 @@ coût moyen inchangé (6 000) ; stock physique exact.
 
 ## Résultats
 
-- `bash scripts/test-db.sh` : 20 fichiers de tests SQL et 5 tests de concurrence réussis.
+- `bash scripts/test-db.sh` : 21 fichiers de tests SQL et 5 tests de concurrence réussis.
 - `bash scripts/test-rollback.sh` : réussi (schéma identique, données intactes, réapplication, retour protégé).
 - `npm run -s check` : types, lint, format, 101 tests Vitest, build, aucun secret.

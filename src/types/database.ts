@@ -1935,6 +1935,7 @@ export type Database = {
         Returns: undefined
       }
       historique_reglages: { Args: { p_variante_id: string }; Returns: Json }
+      lister_receptions: { Args: { p_limite?: number }; Returns: Json }
       livrer_commande: { Args: { p_id: string }; Returns: Json }
       marquer_alerte_prevenue: { Args: { p_id: string }; Returns: undefined }
       marquer_notifications_lues: {

@@ -20,6 +20,11 @@ schema() {
     --schema=public --schema=private | grep -vE '^(--|SET |SELECT pg_catalog|\\(un)?restrict )' | sed '/^$/d' | sort
   base "$1" -t -A -c "select p.oid::regprocedure || ' ' || coalesce(array_to_string(p.proacl, ','), '') from pg_proc p
     where pronamespace in ('public'::regnamespace, 'private'::regnamespace) order by 1"
+  # Droits sur les tables et les colonnes (qui lit quoi).
+  base "$1" -t -A -c "select c.oid::regclass || ' ' || coalesce(array_to_string(c.relacl, ','), '') from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'S') order by 1"
+  base "$1" -t -A -c "select a.attrelid::regclass || '.' || a.attname || ' ' || array_to_string(a.attacl, ',') from pg_attribute a
+    join pg_class c on c.oid = a.attrelid where c.relnamespace = 'public'::regnamespace and a.attacl is not null order by 1"
 }
 for db in avant cycle; do
   base postgres -c "create database $db"
@@ -43,16 +48,17 @@ lancer() { # Lance un fichier de test et échoue s'il n'affiche pas son message 
   echo "$sortie" | grep -E 'PASSÉS' || { echo " ECHEC : $1" >&2; exit 1; }
 }
 for t in "$ROOT"/supabase/tests/*.test.sql; do
-  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql) continue ;; esac  # tests de la phase 1
-  # Avant la phase 1, le rôle ventes voyait la valeur du stock : version d'origine du test, tirée de git.
-  if [ "$(basename "$t")" = tableau_de_bord.test.sql ]; then
+  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql) continue ;; esac  # tests de la phase 1
+  # Tests dont les règles ont changé avec la phase 1 (valeur du stock masquée au rôle ventes, coûts d'achat
+  # interdits au rôle stock) : on rejoue leur version d'origine, tirée de git.
+  case "$(basename "$t")" in tableau_de_bord.test.sql|stock.test.sql)
     avant=$(git -C "$ROOT" log --diff-filter=A --format=%H -- supabase/migrations/20261206100000_permissions.sql | tail -1)
-    git -C "$ROOT" show "${avant:-HEAD}^:supabase/tests/tableau_de_bord.test.sql" > "$ROOT/supabase/tests/.tdb_avant_phase1.sql"
-    t="$ROOT/supabase/tests/.tdb_avant_phase1.sql"
-  fi
+    git -C "$ROOT" show "${avant:-HEAD}^:supabase/tests/$(basename "$t")" > "$ROOT/supabase/tests/.avant_phase1.sql"
+    t="$ROOT/supabase/tests/.avant_phase1.sql" ;;
+  esac
   lancer "$t"
 done
-rm -f "$ROOT/supabase/tests/.tdb_avant_phase1.sql"
+rm -f "$ROOT/supabase/tests/.avant_phase1.sql"
 
 echo "réapplication de la phase 1"
 for f in "$ROOT"/supabase/migrations/$PHASE*.sql; do base cycle -f "$f"; done

@@ -62,8 +62,8 @@ create function pg_temp.etat(v uuid) returns text language sql stable as $$
   from public.ventes where id = v $$;
 grant execute on function pg_temp.etat(uuid) to authenticated;
 
--- Formules de référence de la future page finances (CA, encaissements, dû, coût des ventes, marge).
--- Retours et annulations comptent à LEUR date (une période close n'est jamais réécrite).
+-- Bilan CUMULÉ depuis l'origine (toutes dates confondues) : CA, encaissé net, dû, coût des ventes, marge.
+-- Par période, le CA et les encaissements ne coïncident pas (voir rapprochement_financier.test.sql).
 create function pg_temp.bilan(p_ventes uuid[]) returns jsonb language sql stable as $$
   with v as (select * from public.ventes where id = any (p_ventes)),
   ca as (
@@ -366,8 +366,9 @@ begin
   assert (b ->> 'cout_ventes')::int = (2 + 3 + 3 + 2 + 1) * 6000, 'coût des ventes ' || (b ->> 'cout_ventes');
   assert (b ->> 'dont_pertes')::int = 6000, 'perte sur retour non revendable';
   assert (b ->> 'marge')::int = 100000 - 66000, 'marge ' || (b ->> 'marge');
-  -- CA − encaissé = reste dû (aucune somme perdue ni comptée deux fois).
-  assert (b ->> 'ca')::int - (b ->> 'encaisse')::int = (b ->> 'du')::int, 'CA = encaissé + dû';
+  -- En cumulé depuis l'origine seulement (aucune avance en cours) : CA − encaissé net = reste dû.
+  -- Ce n'est PAS une règle par période : voir rapprochement_financier.test.sql.
+  assert (b ->> 'ca')::int - (b ->> 'encaisse')::int = (b ->> 'du')::int, 'cumul : CA = encaissé + dû';
   -- Coût d'achat moyen inchangé : les retours revendables reviennent au coût auquel ils sont sortis.
   assert (select cout_moyen_fcfa from public.couts_variantes where variante_id = pg_temp.id('p')) = 6000, 'CMP stable';
   -- Stock physique : 100 reçus − 21 vendus (A 2, A2 1, B 3, G 2, H 1, D 2, E 1, I 1, J 1, C 4, F 3)
@@ -400,8 +401,13 @@ begin
   assert not exists (select 1 from jsonb_array_elements(public.analyse_produits() -> 'produits') p
                      where p -> 'cout_unitaire_fcfa' <> 'null'::jsonb), 'analyse sans coût';
   assert public.tableau_de_bord(current_date - 7, current_date) -> 'stock' -> 'valeur_fcfa' = 'null'::jsonb, 'valeur du stock masquée';
-  -- Stock : saisit les coûts des réceptions (comme avant la phase 1) mais ne voit ni coût moyen, ni ventes, ni paiements.
+  -- Stock : gère réceptions, quantités et mouvements, sans aucun coût d'achat, ni ventes, ni paiements.
   perform pg_temp.qui('b4');
+  assert (select count(*) from public.reception_lignes where quantite > 0) > 0, 'stock : quantités des réceptions';
+  perform pg_temp.attendre_erreur('select cout_unitaire_fcfa from public.reception_lignes', 'permission denied');
+  perform pg_temp.attendre_erreur('select total_fcfa from public.receptions', 'permission denied');
+  assert not exists (select 1 from jsonb_array_elements(public.lister_receptions()) r, jsonb_array_elements(r -> 'lignes') l
+                     where l -> 'cout_unitaire_fcfa' <> 'null'::jsonb or r -> 'total_fcfa' <> 'null'::jsonb), 'stock : liste sans coût';
   assert (select count(*) from public.ventes) = 0 and (select count(*) from public.paiements) = 0, 'stock : ni ventes ni paiements';
   assert not exists (select 1 from jsonb_array_elements(public.analyse_produits() -> 'produits') p
                      where p -> 'cout_unitaire_fcfa' <> 'null'::jsonb), 'stock : analyse sans coût';
