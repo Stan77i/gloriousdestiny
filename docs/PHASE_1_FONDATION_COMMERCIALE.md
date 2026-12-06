@@ -88,6 +88,13 @@ Montants en FCFA entiers ; aucun calcul financier côté navigateur.
 - **Coût figé** à chaque sortie de stock (déclencheur sur `mouvements_stock`) : vente boutique → `vente_lignes_couts` ;
   commande en ligne → `commande_lignes_couts` **à l'expédition** (date où elle entre dans le chiffre d'affaires).
   Un changement ultérieur du CMP ne modifie jamais une marge passée.
+- **Réception sans coût puis ventes avant valorisation** : les unités reçues sans coût sont mises de côté
+  (`couts_variantes.quantite_sans_cout`, `reception_lignes.quantite_sans_cout`), **hors** coût moyen, et sorties **en
+  dernier**. Une vente qui y puise est tracée (`mouvements_sans_cout`) : son coût figé est le coût moyen du moment,
+  marqué `estime` (marge estimée, jamais présentée comme connue). Sans aucun coût connu, la vente n'a pas de ligne
+  de coût (coût inconnu, jamais 0). À la valorisation, seules les unités encore en stock entrent dans la moyenne ;
+  les ventes passées ne sont pas réécrites et `vendues_avant_valorisation` indique combien d'unités étaient déjà
+  sorties (écart = ces unités × (coût réel − coût figé), à afficher par la page finances).
 - **Dépenses** : hors achats de marchandises (ceux-ci passent par les réceptions et deviennent un coût à la vente).
 
 ### Indicateurs financiers par période
@@ -185,6 +192,9 @@ Historique immuable : pas de suppression ; un paiement ou une dépense ne peut q
   tardive (vendeuse et admin refusées, propriétaire acceptée) ; commande payée en plusieurs fois, coût figé à
   l'expédition ; ancienne `enregistrer_paiement` ; dépenses ; plafond réglé à 30 % ; anonyme refusé ; historique immuable ;
   sorties typées.
+- `supabase/tests/valorisation_differee.test.sql` (nouveau) : réception sans coût, ventes avant valorisation, puis
+  valorisation — coût inconnu jamais à 0, marge estimée signalée, ventes passées intactes, coût moyen du stock restant
+  exact (sans coût antérieur ; avec coût antérieur et unités sans coût vendues ; avec unités connues restantes et perte).
 - `supabase/tests/rapprochement_financier.test.sql` (nouveau) : indicateurs par période (CA, encaissements,
   remboursements, créances et avances à une date) sur ventes, commandes en ligne, retours et annulations ; identité de
   rapprochement vérifiée par période ; preuve que « CA − encaissé = reste dû » est faux par période ; paiement annulé.
@@ -234,7 +244,7 @@ Commandes : `bash scripts/test-db.sh`, `bash scripts/test-rollback.sh`, `npm run
 - Compte propriétaire de test à créer en production (décision 2).
 - Silkening Mist : conservé, publication inchangée (décision 7).
 - Hébergement Vercel : traité séparément (décision 10).
-- Fuseau horaire : le projet est configuré pour un salon à Douala (`Africa/Douala`) ; si la boutique est à Abidjan,
-  changer le paramètre `fuseau_salon` et `SITE.fuseauSalon` (décision à confirmer, effet sur tout le site).
+- Fuseau horaire : `Africa/Douala` conservé (décision du 6 décembre 2026, configuration actuelle du salon).
+- Nom libre obligatoire pour une vente non soldée, sans fiche cliente obligatoire : conservé (même décision).
 - Écran de valorisation des réceptions (saisie des coûts après coup par la propriétaire) : phase 2 ; la RPC existe.
 - Retours de commandes antérieurs à la migration : non repris dans `commande_retours` (lisibles dans `commande_historique`).

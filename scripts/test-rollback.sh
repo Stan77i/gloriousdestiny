@@ -48,7 +48,7 @@ lancer() { # Lance un fichier de test et échoue s'il n'affiche pas son message 
   echo "$sortie" | grep -E 'PASSÉS' || { echo " ECHEC : $1" >&2; exit 1; }
 }
 for t in "$ROOT"/supabase/tests/*.test.sql; do
-  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql) continue ;; esac  # tests de la phase 1
+  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql|valorisation_differee.test.sql) continue ;; esac  # tests de la phase 1
   # Tests dont les règles ont changé avec la phase 1 (valeur du stock masquée au rôle ventes, coûts d'achat
   # interdits au rôle stock) : on rejoue leur version d'origine, tirée de git.
   case "$(basename "$t")" in tableau_de_bord.test.sql|stock.test.sql)

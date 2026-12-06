@@ -5,6 +5,8 @@
 -- À appliquer après 20261206100300_ventes_paiements_depenses.down.sql.
 begin;
 
+drop trigger if exists mouvements_stock_couche_sans_cout on public.mouvements_stock;
+drop function if exists private.consommer_sans_cout();
 drop function if exists public.valoriser_reception(jsonb);
 drop function if exists public.lister_receptions(integer);
 drop function if exists public.definir_cout(uuid, integer, text, text);
@@ -111,7 +113,8 @@ declare
 begin
   execute format('create schema %I', v_schema);
   execute format('revoke all on schema %I from public', v_schema);
-  foreach t in array array['couts_variantes', 'couts_historique', 'mouvements_couts', 'commande_lignes_couts'] loop
+  foreach t in array array['couts_variantes', 'couts_historique', 'mouvements_couts', 'commande_lignes_couts',
+                           'mouvements_sans_cout'] loop
     continue when to_regclass('public.' || t) is null;
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on public.%I', p.policyname, t);
@@ -129,7 +132,9 @@ begin
       ('receptions', 'valorisee_par', 'valorisee_par is not null'),
       ('receptions', 'cle_valorisation', 'cle_valorisation is not null'),
       ('reception_lignes', 'part_frais_fcfa', 'part_frais_fcfa <> 0'),
-      ('reception_lignes', 'cout_revient_unitaire_fcfa', 'cout_revient_unitaire_fcfa is not null')
+      ('reception_lignes', 'cout_revient_unitaire_fcfa', 'cout_revient_unitaire_fcfa is not null'),
+      ('reception_lignes', 'quantite_sans_cout', 'quantite_sans_cout is not null'),
+      ('reception_lignes', 'vendues_avant_valorisation', 'vendues_avant_valorisation is not null')
     ) x(tbl, col, rempli) loop
     continue when not exists (select 1 from information_schema.columns
                               where table_schema = 'public' and table_name = c.tbl and column_name = c.col);

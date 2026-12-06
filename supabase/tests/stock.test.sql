@@ -204,7 +204,8 @@ select pg_temp.attendre_erreur(format($q$select public.valoriser_reception(jsonb
 reset role;
 create temp table avant_valo as select
   (select cout_moyen_fcfa from public.couts_variantes where variante_id = (select wax from t)) as cmp,
-  pg_temp.phys((select wax from t)) as stock;
+  pg_temp.phys((select wax from t)) as stock,
+  (select quantite_sans_cout from public.couts_variantes where variante_id = (select wax from t)) as attente;
 grant select on avant_valo to authenticated;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
@@ -226,9 +227,15 @@ reset role;
 do $$
 declare av avant_valo := (select x from avant_valo x);
 begin
-  -- Les 4 unités reçues sont encore en stock : elles entrent au coût moyen pondéré.
+  -- 5 unités en attente (4 de la réception A, 1 de B) : hors coût moyen. Les 4 de A entrent au coût moyen pondéré
+  -- avec les unités de coût connu ; l'unité de B reste en attente.
+  assert av.attente = 5, 'unités en attente ' || av.attente;
   assert (select cout_moyen_fcfa from public.couts_variantes where variante_id = (select wax from t))
-       = case when av.cmp is null then 4000 else round(((av.stock - 4)::numeric * av.cmp + 4 * 4000) / av.stock)::integer end, 'CMP pondéré';
+       = case when av.cmp is null then 4000
+              else round(((av.stock - 5)::numeric * av.cmp + 4 * 4000) / (av.stock - 1))::integer end, 'CMP pondéré';
+  assert (select quantite_sans_cout from public.couts_variantes where variante_id = (select wax from t)) = 1, 'reste B en attente';
+  assert (select vendues_avant_valorisation from public.reception_lignes where reception_id = (select r.a from rec2 r)) = 0,
+    'aucune unité de A vendue avant valorisation';
   assert (select count(*) from public.couts_historique where origine = 'valorisation' and reference_id = (select r.a from rec2 r)) = 1, 'historique tracé';
   assert pg_temp.phys((select wax from t)) = av.stock, 'quantités inchangées';
   assert (select count(*) from public.receptions where cle_valorisation = 'test-valo-0002') = 1, 'une seule valorisation';

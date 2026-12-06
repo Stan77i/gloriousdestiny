@@ -85,9 +85,13 @@ comment on column public.vente_lignes.remise_repartie_fcfa is
 comment on column public.vente_lignes.intervenante_id is 'Prévu pour plusieurs coiffeuses ; non utilisé pour l''instant.';
 
 -- Coût figé de chaque ligne vendue : lecture réservée (couts.voir).
+-- estime = coût provisoire : une partie des unités vendues n'avait pas encore de coût d'achat connu
+-- (réception non valorisée) ou le coût moyen était lui-même estimé. La marge de la ligne est alors « estimée ».
+-- Aucune ligne = coût inconnu (jamais 0).
 create table public.vente_lignes_couts (
   ligne_id uuid primary key references public.vente_lignes (id),
   cout_unitaire_fige_fcfa integer not null check (cout_unitaire_fige_fcfa >= 0),
+  estime boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -292,21 +296,26 @@ set search_path = ''
 as $$
 declare
   v_cout integer;
+  v_estime boolean;
 begin
   if new.delta_physique < 0 then
     v_cout := private.cout_actuel(new.variante_id);
     if v_cout is null then
       return null;
     end if;
+    -- Provisoire si la sortie a puisé dans des unités reçues sans coût (mouvements_sans_cout, rempli juste avant
+    -- par mouvements_stock_couche_sans_cout) ou si le coût moyen est lui-même estimé.
+    v_estime := exists (select 1 from public.mouvements_sans_cout where mouvement_id = new.id)
+             or coalesce((select estime from public.couts_variantes where variante_id = new.variante_id), false);
     insert into public.mouvements_couts (mouvement_id, cout_unitaire_fcfa) values (new.id, v_cout);
     if new.type = 'vente' and new.reference_type = 'commande' then
-      insert into public.commande_lignes_couts (ligne_id, cout_unitaire_fige_fcfa)
-      select l.id, v_cout from public.commande_lignes l
+      insert into public.commande_lignes_couts (ligne_id, cout_unitaire_fige_fcfa, estime)
+      select l.id, v_cout, v_estime from public.commande_lignes l
       where l.commande_id = new.reference_id and l.variante_id = new.variante_id
       on conflict do nothing;
     elsif new.type = 'vente_comptoir' and new.reference_type = 'vente' then
-      insert into public.vente_lignes_couts (ligne_id, cout_unitaire_fige_fcfa)
-      select l.id, v_cout from public.vente_lignes l
+      insert into public.vente_lignes_couts (ligne_id, cout_unitaire_fige_fcfa, estime)
+      select l.id, v_cout, v_estime from public.vente_lignes l
       where l.vente_id = new.reference_id and l.variante_id = new.variante_id
       on conflict do nothing;
     end if;

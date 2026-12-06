@@ -10,7 +10,7 @@ Test principal : `supabase/tests/verification_phase1.test.sql` (sections 1 à 6)
   « Maman Rose ») ; ni fiche, ni téléphone.
 - **Pourquoi ce nom** : un reste dû sans aucun nom est une dette que personne ne peut réclamer ni retrouver quand la
   cliente revient payer le solde. Le nom suffit à l'identifier dans la liste des ventes à solder ; il ne crée aucune fiche.
-  Si vous préférez ne rien exiger du tout, c'est une ligne à retirer dans `enregistrer_vente` (décision à prendre).
+  **Décision (6 décembre 2026)** : règle conservée — nom libre obligatoire, fiche cliente facultative.
 - **Problème** : aucun (les ventes ordinaires au comptant ne sont pas bloquées).
 - **Tests** : section 1 — comptant sans cliente ; comptant espèces + Wave sans cliente ; partielle sans nom refusée ;
   à crédit sans nom refusée ; partielle avec un nom seul acceptée (aucune fiche créée) ; à crédit avec un nom acceptée.
@@ -27,8 +27,8 @@ Test principal : `supabase/tests/verification_phase1.test.sql` (sections 1 à 6)
 - **Problème** : la documentation de la phase 1 disait « heure du Cameroun » (corrigé en « fuseau du salon »).
   Passer à `Africa/Abidjan` changerait d'une heure le « jour » de **tout** le site (créneaux de rendez-vous, tableau de
   bord, notifications), et modifierait un paramètre en base ; je ne l'ai donc pas fait sans votre confirmation.
-- **Correction possible, sur votre accord** : enregistrer `fuseau_salon = 'Africa/Abidjan'` et mettre
-  `SITE.fuseauSalon` / `decalageSalon` à `Africa/Abidjan` / `+00:00`. Aucune autre modification n'est nécessaire.
+- **Décision (6 décembre 2026)** : `Africa/Douala` conservé, conformément à la configuration actuelle du salon.
+  Aucun changement.
 - **Tests** : section 2 — une vente datée de 23 h 59 UTC la veille : avec `Africa/Abidjan`, la vendeuse ne peut ni
   l'annuler ni la retourner (« seule la propriétaire ») ; avec `Africa/Douala` (même instant = 0 h 59 aujourd'hui),
   elle peut l'annuler. La règle suit donc bien le paramètre.
