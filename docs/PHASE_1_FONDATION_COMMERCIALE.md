@@ -9,12 +9,12 @@ de dépenses et de finances relèvent des phases suivantes.
 
 ## 1. Migrations
 
-| Fichier | Contenu |
-|---|---|
-| `20261206100000_permissions.sql` | `private.peut(permission)` ; masquage des coûts dans `analyse_produits()` et `tableau_de_bord()` |
-| `20261206100100_referentiels_commerce.sql` | tables `modes_paiement`, `categories_depenses` ; plafond de remise ; contraintes élargies (paiement partiel, nouveaux types de mouvements) ; `regler_remise_max()` |
-| `20261206100200_couts.sql` | coût moyen pondéré (`couts_variantes`, `couts_historique`, `mouvements_couts`, `commande_lignes_couts`) ; frais annexes de réception ; `definir_cout()` ; `receptionner()` enrichie |
-| `20261206100300_ventes_paiements_depenses.sql` | `ventes`, `vente_lignes`, `vente_lignes_couts`, `vente_retours`, `vente_retour_lignes`, `paiements`, `depenses` ; RPC de vente, retour, annulation, paiement, dépense, reçu |
+| Fichier                                        | Contenu                                                                                                                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261206100000_permissions.sql`               | `private.peut(permission)` ; masquage des coûts dans `analyse_produits()` et `tableau_de_bord()`                                                                                    |
+| `20261206100100_referentiels_commerce.sql`     | tables `modes_paiement`, `categories_depenses` ; plafond de remise ; contraintes élargies (paiement partiel, nouveaux types de mouvements) ; `regler_remise_max()`                  |
+| `20261206100200_couts.sql`                     | coût moyen pondéré (`couts_variantes`, `couts_historique`, `mouvements_couts`, `commande_lignes_couts`) ; frais annexes de réception ; `definir_cout()` ; `receptionner()` enrichie |
+| `20261206100300_ventes_paiements_depenses.sql` | `ventes`, `vente_lignes`, `vente_lignes_couts`, `vente_retours`, `vente_retour_lignes`, `paiements`, `depenses` ; RPC de vente, retour, annulation, paiement, dépense, reçu         |
 
 Toutes sont **additives** : aucune table, colonne ou donnée existante n'est supprimée ; les contraintes
 modifiées sont seulement élargies (toute valeur valide avant l'est encore). Les commandes déjà payées
@@ -24,13 +24,13 @@ sont recopiées dans `paiements` (`origine = 'reprise'`), sans modifier les comm
 
 `private.peut(permission)` s'ajoute aux 5 rôles existants (inchangés ; les anciennes RPC gardent `a_role()`).
 
-| Permission | owner | admin | ventes | stock | logistique |
-|---|:-:|:-:|:-:|:-:|:-:|
-| `ventes.enregistrer`, `ventes.voir`, `clientes.creer` | ✔ | ✔ | ✔ | | |
-| `paiements.enregistrer` | ✔ | ✔ | ✔ | | ✔ |
-| `stock.sortir`, `approvisionnements.enregistrer` | ✔ | ✔ | | ✔ | |
-| `couts.voir`, `couts.modifier`, `finances.voir`, `depenses.enregistrer`, `ventes.remise_libre`, `paiements.annuler` | ✔ | ✔ | | | |
-| `ventes.annuler_tardive`, `parametres.remise` | ✔ | | | | |
+| Permission                                                                                                          | owner | admin | ventes | stock | logistique |
+| ------------------------------------------------------------------------------------------------------------------- | :---: | :---: | :----: | :---: | :--------: |
+| `ventes.enregistrer`, `ventes.voir`, `clientes.creer`                                                               |   ✔   |   ✔   |   ✔    |       |            |
+| `paiements.enregistrer`                                                                                             |   ✔   |   ✔   |   ✔    |       |     ✔      |
+| `stock.sortir`, `approvisionnements.enregistrer`                                                                    |   ✔   |   ✔   |        |   ✔   |            |
+| `couts.voir`, `couts.modifier`, `finances.voir`, `depenses.enregistrer`, `ventes.remise_libre`, `paiements.annuler` |   ✔   |   ✔   |        |       |            |
+| `ventes.annuler_tardive`, `parametres.remise`                                                                       |   ✔   |       |        |       |            |
 
 **Coûts masqués** : `produits` et `variantes` sont lisibles publiquement, donc les coûts vivent dans des
 tables séparées, lisibles avec `couts.voir` seulement. `analyse_produits()` renvoie `cout_unitaire_fcfa = null`
@@ -82,19 +82,19 @@ vente en boutique ne prend **jamais** une unité réservée par une commande en 
 Toutes : `security definer`, `search_path = ''`, refus `anon`, clé d'idempotence obligatoire (un rejeu renvoie le
 même résultat sans rien refaire), validation complète avant toute écriture.
 
-| RPC | Permission | Entrée |
-|---|---|---|
-| `enregistrer_vente(jsonb)` | `ventes.enregistrer` | `cle_idempotence`, `lignes[{variante_id \| service_id, quantite, prix_unitaire_fcfa?}]`, `remise_fcfa?`, `paiements[{mode, montant_fcfa, reference?}]`, `cliente_id? \| nouvelle_cliente{nom, telephone} \| nom_client?`, `date_vente?` (heure de l'appareil, −30 j à +10 min), `canal?`, `note?`, `appareil?` |
-| `retourner_vente(jsonb)` | `ventes.enregistrer` (+ règle du jour) | `vente_id`, `motif`, `cle_idempotence`, `mode_remboursement?`, `lignes[{ligne_id, quantite, remis_en_stock?}]` |
-| `annuler_vente(id, motif, cle, mode_remboursement?)` | même jour : `ventes.enregistrer` ; après : propriétaire | |
-| `ajouter_paiement(jsonb)` | `paiements.enregistrer` | `vente_id \| commande_id`, `mode`, `montant_fcfa`, `reference?`, `sens?`, `recu_at?`, `cle_idempotence` |
-| `annuler_paiement(id, motif)` | `paiements.annuler` | |
-| `enregistrer_paiement(...)` (ancienne) | inchangée (`ventes`, `logistique`) | même signature ; trace aussi dans `paiements` ; accepte en plus tout mode actif |
-| `receptionner(jsonb)` (ancienne) | inchangée | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note` |
-| `definir_cout(variante, coût, motif, cle)` | `couts.modifier` | |
-| `enregistrer_depense(jsonb)` / `annuler_depense(id, motif)` | `depenses.enregistrer` | `categorie`, `montant_fcfa`, `mode`, `description`, `date_depense?`, `justificatif_chemin?`, `cle_idempotence` |
-| `obtenir_vente(id)` / `recu_vente(id)` | `ventes.voir` | détail sans coût ; reçu texte prêt pour WhatsApp |
-| `regler_remise_max(pourcent)` | `parametres.remise` | |
+| RPC                                                         | Permission                                              | Entrée                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enregistrer_vente(jsonb)`                                  | `ventes.enregistrer`                                    | `cle_idempotence`, `lignes[{variante_id \| service_id, quantite, prix_unitaire_fcfa?}]`, `remise_fcfa?`, `paiements[{mode, montant_fcfa, reference?}]`, `cliente_id? \| nouvelle_cliente{nom, telephone} \| nom_client?`, `date_vente?` (heure de l'appareil, −30 j à +10 min), `canal?`, `note?`, `appareil?` |
+| `retourner_vente(jsonb)`                                    | `ventes.enregistrer` (+ règle du jour)                  | `vente_id`, `motif`, `cle_idempotence`, `mode_remboursement?`, `lignes[{ligne_id, quantite, remis_en_stock?}]`                                                                                                                                                                                                 |
+| `annuler_vente(id, motif, cle, mode_remboursement?)`        | même jour : `ventes.enregistrer` ; après : propriétaire |                                                                                                                                                                                                                                                                                                                |
+| `ajouter_paiement(jsonb)`                                   | `paiements.enregistrer`                                 | `vente_id \| commande_id`, `mode`, `montant_fcfa`, `reference?`, `sens?`, `recu_at?`, `cle_idempotence`                                                                                                                                                                                                        |
+| `annuler_paiement(id, motif)`                               | `paiements.annuler`                                     |                                                                                                                                                                                                                                                                                                                |
+| `enregistrer_paiement(...)` (ancienne)                      | inchangée (`ventes`, `logistique`)                      | même signature ; trace aussi dans `paiements` ; accepte en plus tout mode actif                                                                                                                                                                                                                                |
+| `receptionner(jsonb)` (ancienne)                            | inchangée                                               | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note`                                                                                                                                                                                                                                    |
+| `definir_cout(variante, coût, motif, cle)`                  | `couts.modifier`                                        |                                                                                                                                                                                                                                                                                                                |
+| `enregistrer_depense(jsonb)` / `annuler_depense(id, motif)` | `depenses.enregistrer`                                  | `categorie`, `montant_fcfa`, `mode`, `description`, `date_depense?`, `justificatif_chemin?`, `cle_idempotence`                                                                                                                                                                                                 |
+| `obtenir_vente(id)` / `recu_vente(id)`                      | `ventes.voir`                                           | détail sans coût ; reçu texte prêt pour WhatsApp                                                                                                                                                                                                                                                               |
+| `regler_remise_max(pourcent)`                               | `parametres.remise`                                     |                                                                                                                                                                                                                                                                                                                |
 
 Erreurs : préfixes existants + `VENTE_INTROUVABLE`, `PAIEMENT_INTROUVABLE`, `DEPENSE_INTROUVABLE` (reconnus par
 `src/lib/errors/versErreurApp.ts`). Aucune écriture directe dans les nouvelles tables (RLS + droits retirés).
