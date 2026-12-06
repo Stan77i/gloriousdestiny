@@ -132,6 +132,7 @@ create table public.paiements (
   origine text not null default 'app' check (origine in ('app', 'reprise')),
   auteur_id uuid references auth.users (id),
   cle_idempotence text not null unique check (length(cle_idempotence) between 8 and 120),
+  cle_annulation text unique check (cle_annulation is null or length(cle_annulation) between 8 and 120),
   created_at timestamptz not null default now(),
   constraint paiements_cible check (num_nonnulls(vente_id, commande_id) = 1),
   constraint paiements_annulation_motivee check (
@@ -159,6 +160,7 @@ create table public.depenses (
   motif_annulation text,
   auteur_id uuid references auth.users (id),
   cle_idempotence text not null unique check (length(cle_idempotence) between 8 and 120),
+  cle_annulation text unique check (cle_annulation is null or length(cle_annulation) between 8 and 120),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint depenses_annulation_motivee check (
@@ -200,8 +202,9 @@ create policy vente_retour_lignes_lecture on public.vente_retour_lignes for sele
   using ((select private.peut('ventes.voir')));
 create policy vente_lignes_couts_lecture on public.vente_lignes_couts for select to authenticated
   using ((select private.peut('couts.voir')));
+-- Paiements : la logistique (paiements.enregistrer sans ventes.voir) ne voit que ceux des commandes en ligne.
 create policy paiements_lecture on public.paiements for select to authenticated
-  using ((select private.peut('ventes.voir')) or (select private.peut('paiements.enregistrer')));
+  using ((select private.peut('ventes.voir')) or (commande_id is not null and (select private.peut('paiements.enregistrer'))));
 create policy depenses_lecture on public.depenses for select to authenticated
   using ((select private.peut('finances.voir')));
 
@@ -223,8 +226,8 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_ancien jsonb := to_jsonb(old) - array['statut', 'annule_at', 'annulee_at', 'annule_par', 'annulee_par', 'motif_annulation', 'updated_at'];
-  v_nouveau jsonb := to_jsonb(new) - array['statut', 'annule_at', 'annulee_at', 'annule_par', 'annulee_par', 'motif_annulation', 'updated_at'];
+  v_ancien jsonb := to_jsonb(old) - array['statut', 'annule_at', 'annulee_at', 'annule_par', 'annulee_par', 'motif_annulation', 'cle_annulation', 'updated_at'];
+  v_nouveau jsonb := to_jsonb(new) - array['statut', 'annule_at', 'annulee_at', 'annule_par', 'annulee_par', 'motif_annulation', 'cle_annulation', 'updated_at'];
 begin
   if v_ancien is distinct from v_nouveau or old.statut not in ('valide', 'validee') or new.statut not in ('annule', 'annulee') then
     raise exception 'HISTORIQUE_IMMUABLE: % sur % est interdit', tg_op, tg_table_name using errcode = 'P0001';
@@ -800,6 +803,7 @@ as $$
 declare
   v public.ventes;
   v_retour uuid;
+  v_deja record;
   l record;
 begin
   if not private.peut('ventes.enregistrer') and not private.peut('ventes.annuler_tardive') then
@@ -808,7 +812,11 @@ begin
   if p_cle_idempotence is null or length(p_cle_idempotence) not between 8 and 100 then
     raise exception 'VALIDATION: identifiant' using errcode = '22023';
   end if;
-  if exists (select 1 from public.vente_retours where cle_idempotence = p_cle_idempotence) then
+  select vente_id, type into v_deja from public.vente_retours where cle_idempotence = p_cle_idempotence;
+  if found then
+    if v_deja.vente_id is distinct from p_id or v_deja.type <> 'annulation' then
+      raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
+    end if;
     return private.resume_vente(p_id);
   end if;
   if length(trim(coalesce(p_motif, ''))) < 3 then
@@ -896,6 +904,7 @@ declare
   v_rembourse integer;
   v_vus uuid[] := '{}';
   v_calc jsonb := '[]'::jsonb;
+  v_deja record;
 begin
   if v_cle is null or length(v_cle) not between 8 and 100 then
     raise exception 'VALIDATION: identifiant' using errcode = '22023';
@@ -905,9 +914,13 @@ begin
   exception when invalid_text_representation then
     raise exception 'VALIDATION: vente' using errcode = '22023';
   end;
-  if exists (select 1 from public.vente_retours where cle_idempotence = v_cle) then
-    if not private.peut('ventes.voir') then
-      raise exception 'ACCES_REFUSE' using errcode = '42501';
+  if not private.peut('ventes.enregistrer') and not private.peut('ventes.annuler_tardive') then
+    raise exception 'ACCES_REFUSE' using errcode = '42501';
+  end if;
+  select vente_id, type into v_deja from public.vente_retours where cle_idempotence = v_cle;
+  if found then
+    if v_deja.vente_id is distinct from v_id or v_deja.type <> 'retour' then
+      raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
     end if;
     return private.resume_vente(v_id);
   end if;
@@ -1028,6 +1041,10 @@ begin
   end if;
   select * into d from public.paiements where cle_idempotence = v_cle;
   if found then
+    if coalesce(d.vente_id::text, '') <> coalesce(nullif(p_paiement ->> 'vente_id', ''), '')
+       or coalesce(d.commande_id::text, '') <> coalesce(nullif(p_paiement ->> 'commande_id', ''), '') then
+      raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
+    end if;
     return case when d.vente_id is not null then private.resume_vente(d.vente_id)
       else private.resume_commande(d.commande_id) || jsonb_build_object('paiements', private.liste_paiements(null, d.commande_id)) end;
   end if;
@@ -1080,7 +1097,8 @@ end;
 $$;
 
 -- annuler_paiement : erreur de saisie corrigée (owner/admin), jamais d'effacement.
-create or replace function public.annuler_paiement(p_id uuid, p_motif text)
+-- Idempotente : la même clé rejouée renvoie le même état ; une autre clé sur un paiement déjà annulé est refusée.
+create or replace function public.annuler_paiement(p_id uuid, p_motif text, p_cle_idempotence text)
 returns jsonb
 language plpgsql
 security definer
@@ -1091,22 +1109,37 @@ begin
   if not private.peut('paiements.annuler') then
     raise exception 'ACCES_REFUSE' using errcode = '42501';
   end if;
-  if length(trim(coalesce(p_motif, ''))) < 3 then
-    raise exception 'VALIDATION: motif' using errcode = '22023';
+  if p_cle_idempotence is null or length(p_cle_idempotence) not between 8 and 120 then
+    raise exception 'VALIDATION: identifiant' using errcode = '22023';
   end if;
-  select * into d from public.paiements where id = p_id;
+  select * into d from public.paiements where cle_annulation = p_cle_idempotence;
+  if found and d.id is distinct from p_id then
+    raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
+  end if;
   if not found then
-    raise exception 'PAIEMENT_INTROUVABLE' using errcode = 'P0002';
-  end if;
-  if d.vente_id is not null then
-    perform 1 from public.ventes where id = d.vente_id for update;
-  else
-    perform private.commande_verrouillee(d.commande_id);
-  end if;
-  if d.statut = 'valide' then
+    if length(trim(coalesce(p_motif, ''))) < 3 then
+      raise exception 'VALIDATION: motif' using errcode = '22023';
+    end if;
+    select * into d from public.paiements where id = p_id;
+    if not found then
+      raise exception 'PAIEMENT_INTROUVABLE' using errcode = 'P0002';
+    end if;
+    -- Verrou de la vente ou de la commande d'abord (même ordre que les autres RPC), puis du paiement.
+    if d.vente_id is not null then
+      perform 1 from public.ventes where id = d.vente_id for update;
+    else
+      perform private.commande_verrouillee(d.commande_id);
+    end if;
+    select * into d from public.paiements where id = p_id for update;
+    if d.statut <> 'valide' then
+      raise exception 'TRANSITION_IMPOSSIBLE: paiement déjà annulé' using errcode = 'P0001';
+    end if;
     update public.paiements
-    set statut = 'annule', annule_at = now(), annule_par = (select auth.uid()), motif_annulation = trim(p_motif)
+    set statut = 'annule', annule_at = now(), annule_par = (select auth.uid()), motif_annulation = trim(p_motif),
+        cle_annulation = p_cle_idempotence
     where id = p_id;
+    -- Le recalcul refuse toute annulation qui laisserait plus d'argent reçu que le montant dû
+    -- (ex. annuler le remboursement d'une vente annulée) ou un encaissé négatif.
     if d.vente_id is not null then
       perform private.recalculer_paiement_vente(d.vente_id);
     else
@@ -1230,7 +1263,7 @@ begin
 end;
 $$;
 
-create or replace function public.annuler_depense(p_id uuid, p_motif text)
+create or replace function public.annuler_depense(p_id uuid, p_motif text, p_cle_idempotence text)
 returns jsonb
 language plpgsql
 security definer
@@ -1241,6 +1274,16 @@ begin
   if not private.peut('depenses.enregistrer') then
     raise exception 'ACCES_REFUSE' using errcode = '42501';
   end if;
+  if p_cle_idempotence is null or length(p_cle_idempotence) not between 8 and 120 then
+    raise exception 'VALIDATION: identifiant' using errcode = '22023';
+  end if;
+  select * into d from public.depenses where cle_annulation = p_cle_idempotence;
+  if found then
+    if d.id is distinct from p_id then
+      raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
+    end if;
+    return to_jsonb(d);
+  end if;
   if length(trim(coalesce(p_motif, ''))) < 3 then
     raise exception 'VALIDATION: motif' using errcode = '22023';
   end if;
@@ -1248,12 +1291,14 @@ begin
   if not found then
     raise exception 'DEPENSE_INTROUVABLE' using errcode = 'P0002';
   end if;
-  if d.statut = 'validee' then
-    update public.depenses
-    set statut = 'annulee', annulee_at = now(), annulee_par = (select auth.uid()), motif_annulation = trim(p_motif)
-    where id = p_id
-    returning * into d;
+  if d.statut <> 'validee' then
+    raise exception 'TRANSITION_IMPOSSIBLE: dépense déjà annulée' using errcode = 'P0001';
   end if;
+  update public.depenses
+  set statut = 'annulee', annulee_at = now(), annulee_par = (select auth.uid()), motif_annulation = trim(p_motif),
+      cle_annulation = p_cle_idempotence
+  where id = p_id
+  returning * into d;
   return to_jsonb(d);
 end;
 $$;
@@ -1330,9 +1375,9 @@ declare f text;
 begin
   foreach f in array array[
     'public.enregistrer_vente(jsonb)', 'public.annuler_vente(uuid, text, text, text)', 'public.retourner_vente(jsonb)',
-    'public.ajouter_paiement(jsonb)', 'public.annuler_paiement(uuid, text)',
+    'public.ajouter_paiement(jsonb)', 'public.annuler_paiement(uuid, text, text)',
     'public.enregistrer_paiement(uuid, text, integer, text)',
-    'public.enregistrer_depense(jsonb)', 'public.annuler_depense(uuid, text)',
+    'public.enregistrer_depense(jsonb)', 'public.annuler_depense(uuid, text, text)',
     'public.obtenir_vente(uuid)', 'public.recu_vente(uuid)'
   ] loop
     execute format('revoke all on function %s from public, anon', f);

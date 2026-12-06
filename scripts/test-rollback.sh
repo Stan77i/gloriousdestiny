@@ -43,10 +43,11 @@ lancer() { # Lance un fichier de test et échoue s'il n'affiche pas son message 
   echo "$sortie" | grep -E 'PASSÉS' || { echo " ECHEC : $1" >&2; exit 1; }
 }
 for t in "$ROOT"/supabase/tests/*.test.sql; do
-  case "$(basename "$t")" in fondation_commerciale.test.sql) continue ;; esac
+  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql) continue ;; esac  # tests de la phase 1
   # Avant la phase 1, le rôle ventes voyait la valeur du stock : version d'origine du test, tirée de git.
   if [ "$(basename "$t")" = tableau_de_bord.test.sql ]; then
-    git -C "$ROOT" show HEAD:supabase/tests/tableau_de_bord.test.sql > "$ROOT/supabase/tests/.tdb_avant_phase1.sql"
+    avant=$(git -C "$ROOT" log --diff-filter=A --format=%H -- supabase/migrations/20261206100000_permissions.sql | tail -1)
+    git -C "$ROOT" show "${avant:-HEAD}^:supabase/tests/tableau_de_bord.test.sql" > "$ROOT/supabase/tests/.tdb_avant_phase1.sql"
     t="$ROOT/supabase/tests/.tdb_avant_phase1.sql"
   fi
   lancer "$t"
@@ -75,8 +76,28 @@ select public.enregistrer_vente(jsonb_build_object('cle_idempotence', 'rb-vente-
   'paiements', jsonb_build_array(jsonb_build_object('mode', 'especes', 'montant_fcfa', (select coalesce(v.prix_fcfa, p.prix_fcfa)
     from public.variantes v join public.produits p on p.id = v.produit_id where v.sku = 'GD-LG-STD')))));
 SQL
+# Empreinte des données existantes avant la phase 1 (nombre de lignes et contenu) : doit rester identique.
+empreinte() { base cycle -t -A -c "select string_agg(t || ':' || n || ':' || h, ' ' order by t) from (
+  select 'commandes' t, count(*) n, md5(string_agg(c::text, '' order by c.id)) h from public.commandes c
+  union all select 'commande_lignes', count(*), md5(string_agg(c::text, '' order by c.id)) from public.commande_lignes c
+  union all select 'mouvements_stock', count(*), md5(string_agg(m.id || '/' || m.type || '/' || m.delta_physique, '' order by m.id)) from public.mouvements_stock m
+  union all select 'stocks', count(*), md5(string_agg(s.variante_id || '/' || s.physique || '/' || s.reserve, '' order by s.variante_id)) from public.stocks s
+  union all select 'receptions', count(*), md5(string_agg(r.id || '/' || r.date_reception, '' order by r.id)) from public.receptions r
+  union all select 'reception_lignes', count(*), md5(string_agg(l.reception_id || '/' || l.variante_id || '/' || l.quantite || '/' || coalesce(l.cout_unitaire_fcfa, -1), '' order by l.reception_id, l.variante_id)) from public.reception_lignes l
+  union all select 'clientes', count(*), md5(string_agg(c::text, '' order by c.id)) from public.clientes c
+  union all select 'produits', count(*), md5(string_agg(p::text, '' order by p.id)) from public.produits p
+  union all select 'variantes', count(*), md5(string_agg(v::text, '' order by v.id)) from public.variantes v
+  union all select 'audit_logs', count(*), md5(string_agg(a.id::text, '' order by a.id)) from public.audit_logs a
+) x"; }
+avant_rb=$(empreinte)
 base cycle -f "$ROOT/supabase/rollback/20261206100300_ventes_paiements_depenses.down.sql" 2>/dev/null
 base cycle -f "$ROOT/supabase/rollback/20261206100200_couts.down.sql" 2>/dev/null
+if [ "$(empreinte)" = "$avant_rb" ]; then
+  echo " DONNÉES EXISTANTES INTACTES APRÈS RETOUR ARRIÈRE (commandes, stock, réceptions, clientes, catalogue, journal)"
+else
+  echo " ECHEC : des données existantes ont changé pendant le retour arrière" >&2
+  diff <(echo "$avant_rb" | tr ' ' '\n') <(empreinte | tr ' ' '\n') >&2; exit 1
+fi
 if base cycle -f "$ROOT/supabase/rollback/20261206100100_referentiels_commerce.down.sql" 2>"$WORK/refus"; then
   echo " ECHEC : le retour arrière des contraintes aurait dû être refusé" >&2; exit 1
 fi

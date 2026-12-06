@@ -29,6 +29,7 @@ const PREFIXES_METIER: [string, CodeErreur][] = [
   ['VENTE_INTROUVABLE', 'introuvable'],
   ['PAIEMENT_INTROUVABLE', 'introuvable'],
   ['DEPENSE_INTROUVABLE', 'introuvable'],
+  ['CONFLIT_IDEMPOTENCE', 'conflit'],
   ['VALIDATION', 'validation'],
   ['ACCES_REFUSE', 'acces_refuse'],
   ['QUANTITE_INVALIDE', 'validation'],

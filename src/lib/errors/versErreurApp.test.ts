@@ -70,6 +70,11 @@ describe('erreurs des ventes en boutique (phase 1)', () => {
       expect(versErreurApp({ message: prefixe, code: 'P0002' }).code).toBe('introuvable')
     }
   })
+  it('signale une clé de rejeu déjà utilisée pour une autre opération', () => {
+    expect(versErreurApp({ message: 'CONFLIT_IDEMPOTENCE: identifiant', code: '23505' }).code).toBe(
+      'conflit',
+    )
+  })
   it('garde le détail du refus de remise', () => {
     const e = versErreurApp({ message: 'ACCES_REFUSE: remise au-dela de 20 %', code: '42501' })
     expect(e.code).toBe('acces_refuse')

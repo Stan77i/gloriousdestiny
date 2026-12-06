@@ -153,7 +153,8 @@ vendu=$(grep -cE '^GD-V-' /tmp/gd-mixte-1 || true)
 commande=$(grep -cE '^GD-' /tmp/gd-mixte-2 || true)
 etat=$("${PSQL[@]}" -t -A -c "select physique || '/' || reserve from public.stocks s join public.variantes v on v.id = s.variante_id where v.sku = 'TEST-MIXTE-1'")
 rm -f /tmp/gd-mixte-1 /tmp/gd-mixte-2
-if [ $((vendu + commande)) = 1 ] && { [ "$vendu" = 1 ] && [ "$etat" = "0/0" ] || [ "$commande" = 1 ] && [ "$etat" = "1/1" ]; }; then
+attendu=$([ "$vendu" = 1 ] && echo "0/0" || echo "1/1")
+if [ $((vendu + commande)) = 1 ] && [ "$etat" = "$attendu" ]; then
   echo " TEST CONCURRENCE BOUTIQUE/EN LIGNE PASSÉ (vente=$vendu, commande=$commande, stock $etat : jamais les deux)"
 else
   echo " ECHEC concurrence boutique/en ligne : vente=$vendu commande=$commande stock=$etat" >&2

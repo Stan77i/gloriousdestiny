@@ -161,6 +161,10 @@ begin
     raise exception 'VALIDATION: identifiant' using errcode = '22023';
   end if;
   if exists (select 1 from public.couts_historique where cle_idempotence = p_cle_idempotence) then
+    if not exists (select 1 from public.couts_historique
+                   where cle_idempotence = p_cle_idempotence and variante_id = p_variante_id) then
+      raise exception 'CONFLIT_IDEMPOTENCE: identifiant déjà utilisé pour une autre opération' using errcode = '23505';
+    end if;
     return (select jsonb_build_object('variante_id', variante_id, 'cout_moyen_fcfa', cout_moyen_fcfa, 'estime', estime)
             from public.couts_variantes where variante_id = p_variante_id);
   end if;

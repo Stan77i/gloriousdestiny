@@ -231,7 +231,7 @@ select pg_temp.attendre_erreur($f$select public.enregistrer_depense(jsonb_build_
   'montant_fcfa', 1000, 'mode', 'especes', 'cle_idempotence', 'p1-depense-vendeuse'))$f$, 'ACCES_REFUSE');
 select pg_temp.attendre_erreur(format($f$select public.definir_cout(%L, 100, 'essai', 'p1-cout-vendeuse')$f$, pg_temp.id('gel')), 'ACCES_REFUSE');
 select pg_temp.attendre_erreur($f$select public.regler_remise_max(50)$f$, 'ACCES_REFUSE');
-select pg_temp.attendre_erreur(format($f$select public.annuler_paiement((select id from public.paiements where vente_id = %L limit 1), 'erreur')$f$,
+select pg_temp.attendre_erreur(format($f$select public.annuler_paiement((select id from public.paiements where vente_id = %L limit 1), 'erreur', 'p1-annul-paie-vendeuse')$f$,
   pg_temp.id('vente2')), 'ACCES_REFUSE');
 select pg_temp.attendre_erreur($f$insert into public.ventes (reference, sous_total_fcfa, total_fcfa, date_vente, cle_idempotence)
   values ('GD-V-0000-0001', 0, 0, now(), 'p1-insert-direct')$f$, 'permission denied');
@@ -402,7 +402,7 @@ do $$ begin
   assert (public.enregistrer_depense(jsonb_build_object('categorie', 'loyer', 'montant_fcfa', 50000, 'mode', 'especes',
     'cle_idempotence', 'p1-depense-0001')) ->> 'id')::uuid = pg_temp.id('depense1'), 'rejeu dépense';
   assert (select count(*) from public.depenses where cle_idempotence = 'p1-depense-0001') = 1, 'une seule dépense';
-  perform public.annuler_depense(pg_temp.id('depense1'), 'Saisie en double');
+  perform public.annuler_depense(pg_temp.id('depense1'), 'Saisie en double', 'p1-annul-depense-1');
   assert (select statut from public.depenses where id = pg_temp.id('depense1')) = 'annulee', 'annulée';
 end $$;
 select pg_temp.attendre_erreur($f$select public.enregistrer_depense(jsonb_build_object('categorie', 'inconnue',

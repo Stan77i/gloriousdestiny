@@ -12,9 +12,9 @@ drop function if exists public.enregistrer_vente(jsonb);
 drop function if exists public.annuler_vente(uuid, text, text, text);
 drop function if exists public.retourner_vente(jsonb);
 drop function if exists public.ajouter_paiement(jsonb);
-drop function if exists public.annuler_paiement(uuid, text);
+drop function if exists public.annuler_paiement(uuid, text, text);
 drop function if exists public.enregistrer_depense(jsonb);
-drop function if exists public.annuler_depense(uuid, text);
+drop function if exists public.annuler_depense(uuid, text, text);
 drop function if exists public.obtenir_vente(uuid);
 drop function if exists public.recu_vente(uuid);
 

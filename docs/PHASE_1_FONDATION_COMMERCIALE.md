@@ -37,6 +37,9 @@ tables séparées, lisibles avec `couts.voir` seulement. `analyse_produits()` re
 et `tableau_de_bord()` renvoie `stock.valeur_fcfa = null` aux rôles sans `couts.voir` (les fonctions
 d'origine sont conservées intactes dans `private`).
 
+**Données financières** : dépenses lisibles avec `finances.voir` (propriétaire, administration) ; ventes et
+encaissements de la boutique avec `ventes.voir` ; la logistique ne lit que les paiements des commandes en ligne.
+
 ## 3. Règles de calcul
 
 Montants en FCFA entiers ; aucun calcul financier côté navigateur.
@@ -50,12 +53,15 @@ Montants en FCFA entiers ; aucun calcul financier côté navigateur.
 - **Encaissé net** = encaissements valides − remboursements valides. Invariant contrôlé par la base :
   `0 ≤ encaissé ≤ dû`. Un paiement qui dépasserait le dû est refusé.
 - **Statut de paiement** : `non_paye` (0), `partiel` (0 < encaissé < dû), `paye` (encaissé = dû), `rembourse` (tout rendu).
-- **Vente non soldée** : exige une cliente enregistrée ou un nom.
+- **Cliente** : facultative pour une vente soldée (au comptant, un ou plusieurs modes). Une vente **non soldée**
+  (à crédit ou partielle) exige seulement un nom libre (`nom_client`), sans fiche ni téléphone : c'est ce qui permet
+  de retrouver qui doit le reste.
 - **Retour** : valeur exacte d'un retour de `q` unités quand `r` sont déjà retournées sur une ligne de `n` :
   `arrondi(net × (r+q)/n) − arrondi(net × r/n)` ; la somme des retours d'une ligne vaut exactement son net.
   Si l'encaissé dépasse le nouveau dû, le surplus est **remboursé automatiquement** (mode obligatoire).
   L'article retourné est remis en stock (`retour`, au coût auquel il était sorti) ou déclaré non revendable (aucun mouvement).
-- **Annulation** : remet tout le stock, rembourse tout l'encaissé. Libre le jour même (heure du Cameroun) ;
+- **Annulation** : remet tout le stock, rembourse tout l'encaissé. Libre le jour même (jour calendaire dans le fuseau du
+  salon, paramètre `fuseau_salon`, aujourd'hui `Africa/Douala` par défaut) ;
   ensuite, propriétaire seule (`ventes.annuler_tardive`). Motif obligatoire.
 - **Coût moyen pondéré** à chaque entrée : `(stock_avant × CMP + q × coût) / (stock_avant + q)`.
   Stock existant sans coût connu → le coût de l'entrée devient le CMP, marqué **estimé**.
@@ -79,24 +85,27 @@ vente en boutique ne prend **jamais** une unité réservée par une commande en 
 
 ## 5. RPC
 
-Toutes : `security definer`, `search_path = ''`, refus `anon`, clé d'idempotence obligatoire (un rejeu renvoie le
-même résultat sans rien refaire), validation complète avant toute écriture.
+Toutes : `security definer`, `search_path = ''`, refus `anon`, validation complète avant toute écriture.
+Toute écriture porte une clé d'idempotence : rejouée avec la même clé, elle renvoie le même résultat sans rien refaire ;
+une clé déjà utilisée pour une **autre** opération est refusée (`CONFLIT_IDEMPOTENCE`). Exceptions, sans clé :
+`enregistrer_paiement` (ancienne signature conservée ; un second appel est refusé car la commande est déjà payée) et
+`regler_remise_max` (fixe une valeur : la rejouer ne change rien).
 
-| RPC                                                         | Permission                                              | Entrée                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enregistrer_vente(jsonb)`                                  | `ventes.enregistrer`                                    | `cle_idempotence`, `lignes[{variante_id \| service_id, quantite, prix_unitaire_fcfa?}]`, `remise_fcfa?`, `paiements[{mode, montant_fcfa, reference?}]`, `cliente_id? \| nouvelle_cliente{nom, telephone} \| nom_client?`, `date_vente?` (heure de l'appareil, −30 j à +10 min), `canal?`, `note?`, `appareil?` |
-| `retourner_vente(jsonb)`                                    | `ventes.enregistrer` (+ règle du jour)                  | `vente_id`, `motif`, `cle_idempotence`, `mode_remboursement?`, `lignes[{ligne_id, quantite, remis_en_stock?}]`                                                                                                                                                                                                 |
-| `annuler_vente(id, motif, cle, mode_remboursement?)`        | même jour : `ventes.enregistrer` ; après : propriétaire |                                                                                                                                                                                                                                                                                                                |
-| `ajouter_paiement(jsonb)`                                   | `paiements.enregistrer`                                 | `vente_id \| commande_id`, `mode`, `montant_fcfa`, `reference?`, `sens?`, `recu_at?`, `cle_idempotence`                                                                                                                                                                                                        |
-| `annuler_paiement(id, motif)`                               | `paiements.annuler`                                     |                                                                                                                                                                                                                                                                                                                |
-| `enregistrer_paiement(...)` (ancienne)                      | inchangée (`ventes`, `logistique`)                      | même signature ; trace aussi dans `paiements` ; accepte en plus tout mode actif                                                                                                                                                                                                                                |
-| `receptionner(jsonb)` (ancienne)                            | inchangée                                               | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note`                                                                                                                                                                                                                                    |
-| `definir_cout(variante, coût, motif, cle)`                  | `couts.modifier`                                        |                                                                                                                                                                                                                                                                                                                |
-| `enregistrer_depense(jsonb)` / `annuler_depense(id, motif)` | `depenses.enregistrer`                                  | `categorie`, `montant_fcfa`, `mode`, `description`, `date_depense?`, `justificatif_chemin?`, `cle_idempotence`                                                                                                                                                                                                 |
-| `obtenir_vente(id)` / `recu_vente(id)`                      | `ventes.voir`                                           | détail sans coût ; reçu texte prêt pour WhatsApp                                                                                                                                                                                                                                                               |
-| `regler_remise_max(pourcent)`                               | `parametres.remise`                                     |                                                                                                                                                                                                                                                                                                                |
+| RPC                                                              | Permission                                              | Entrée                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enregistrer_vente(jsonb)`                                       | `ventes.enregistrer`                                    | `cle_idempotence`, `lignes[{variante_id \| service_id, quantite, prix_unitaire_fcfa?}]`, `remise_fcfa?`, `paiements[{mode, montant_fcfa, reference?}]`, `cliente_id? \| nouvelle_cliente{nom, telephone} \| nom_client?`, `date_vente?` (heure de l'appareil, −30 j à +10 min), `canal?`, `note?`, `appareil?` |
+| `retourner_vente(jsonb)`                                         | `ventes.enregistrer` (+ règle du jour)                  | `vente_id`, `motif`, `cle_idempotence`, `mode_remboursement?`, `lignes[{ligne_id, quantite, remis_en_stock?}]`                                                                                                                                                                                                 |
+| `annuler_vente(id, motif, cle, mode_remboursement?)`             | même jour : `ventes.enregistrer` ; après : propriétaire |                                                                                                                                                                                                                                                                                                                |
+| `ajouter_paiement(jsonb)`                                        | `paiements.enregistrer`                                 | `vente_id \| commande_id`, `mode`, `montant_fcfa`, `reference?`, `sens?`, `recu_at?`, `cle_idempotence`                                                                                                                                                                                                        |
+| `annuler_paiement(id, motif, cle)`                               | `paiements.annuler`                                     |                                                                                                                                                                                                                                                                                                                |
+| `enregistrer_paiement(...)` (ancienne)                           | inchangée (`ventes`, `logistique`)                      | même signature ; trace aussi dans `paiements` ; accepte en plus tout mode actif                                                                                                                                                                                                                                |
+| `receptionner(jsonb)` (ancienne)                                 | inchangée                                               | même format ; accepte en plus `frais_annexes_fcfa`, `mode_paiement`, `note`                                                                                                                                                                                                                                    |
+| `definir_cout(variante, coût, motif, cle)`                       | `couts.modifier`                                        |                                                                                                                                                                                                                                                                                                                |
+| `enregistrer_depense(jsonb)` / `annuler_depense(id, motif, cle)` | `depenses.enregistrer`                                  | `categorie`, `montant_fcfa`, `mode`, `description`, `date_depense?`, `justificatif_chemin?`, `cle_idempotence`                                                                                                                                                                                                 |
+| `obtenir_vente(id)` / `recu_vente(id)`                           | `ventes.voir`                                           | détail sans coût ; reçu texte prêt pour WhatsApp                                                                                                                                                                                                                                                               |
+| `regler_remise_max(pourcent)`                                    | `parametres.remise`                                     |                                                                                                                                                                                                                                                                                                                |
 
-Erreurs : préfixes existants + `VENTE_INTROUVABLE`, `PAIEMENT_INTROUVABLE`, `DEPENSE_INTROUVABLE` (reconnus par
+Erreurs : préfixes existants + `VENTE_INTROUVABLE`, `PAIEMENT_INTROUVABLE`, `DEPENSE_INTROUVABLE`, `CONFLIT_IDEMPOTENCE` (reconnus par
 `src/lib/errors/versErreurApp.ts`). Aucune écriture directe dans les nouvelles tables (RLS + droits retirés).
 Historique immuable : pas de suppression ; un paiement ou une dépense ne peut que passer à « annulé ».
 
@@ -125,6 +134,10 @@ Historique immuable : pas de suppression ; un paiement ou une dépense ne peut q
   exacte pour la propriétaire (même calcul qu'avant).
 - `supabase/tests/concurrence.sh` (complété) : deux ventes simultanées de la dernière unité (une seule passe) ;
   vente en boutique et commande en ligne simultanées (jamais les deux).
+- `supabase/tests/verification_phase1.test.sql` (nouveau) : vérification ciblée avant validation — ventes sans
+  cliente, fuseau du salon, rejeu et conflit de clé pour chaque RPC, remboursement obligatoire et tracé des annulations,
+  bilan comptable (CA, encaissé, dû, coût des ventes, marge) après retours, annulation et paiements partiels,
+  confidentialité des coûts et finances par rôle. Détail : `docs/PHASE_1_VERIFICATION.md`.
 - `scripts/test-rollback.sh` (nouveau) : voir § 8.
 - Vitest : `src/domain/libelles.test.ts` (chaque valeur de la base a un libellé), nouveaux préfixes d'erreur.
 
@@ -140,7 +153,8 @@ Commandes : `bash scripts/test-db.sh`, `bash scripts/test-rollback.sh`, `npm run
   déplacées avec leur contenu dans un schéma privé `archive_phase1_<horodatage>` ; les colonnes de réception remplies sont
   renommées (`…_phase1_<horodatage>`) au lieu d'être supprimées. Le retour des contraintes (100100) **refuse** de
   s'exécuter tant que des mouvements de vente en boutique ou des commandes partiellement payées existent : les contraintes
-  élargies restent alors en place, ce qui est sans effet sur l'ancienne application.
+  élargies restent alors en place, ce qui est sans effet sur l'ancienne application. Le test vérifie aussi, par empreinte,
+  que les données d'avant la phase 1 (commandes, stock, réceptions, clientes, catalogue, journal) sont inchangées.
 
 ## 9. Procédure d'application en production (non faite — autorisation requise)
 
@@ -158,3 +172,6 @@ Commandes : `bash scripts/test-db.sh`, `bash scripts/test-rollback.sh`, `npm run
 - Compte propriétaire de test à créer en production (décision 2).
 - Silkening Mist : conservé, publication inchangée (décision 7).
 - Hébergement Vercel : traité séparément (décision 10).
+- Fuseau horaire : le projet est configuré pour un salon à Douala (`Africa/Douala`) ; si la boutique est à Abidjan,
+  changer le paramètre `fuseau_salon` et `SITE.fuseauSalon` (décision à confirmer, effet sur tout le site).
+- Le rôle stock voit les coûts d'achat des réceptions qu'il saisit (comportement antérieur, inchangé).
