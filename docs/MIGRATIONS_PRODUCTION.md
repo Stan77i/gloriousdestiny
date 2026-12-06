@@ -5,7 +5,7 @@ Relevé en lecture seule le 6 décembre 2026 (lot 2.0). Aucune écriture, aucune
 
 ## 1. Constat
 
-- **Production : 44 versions** dans `supabase_migrations.schema_migrations`, aux horodatages de leur application réelle.
+- **Production : 44 versions** avant le lot 2.0, **45** depuis son application le 6 décembre 2026 à 21:44 UTC dans `supabase_migrations.schema_migrations`, aux horodatages de leur application réelle.
 - **Dépôt : 37 fichiers** dans `supabase/migrations/` (avant le lot 2.0), aux horodatages de leur écriture.
 - Trois migrations du dépôt ont été appliquées **en plusieurs morceaux** en production :
   - `pays_destinations` (4 morceaux) ;
@@ -19,55 +19,55 @@ Relevé en lecture seule le 6 décembre 2026 (lot 2.0). Aucune écriture, aucune
 
 ## 2. Correspondance
 
-| #   | Version en production | Nom en production            | Fichier du dépôt                                                                |
-| --- | --------------------- | ---------------------------- | ------------------------------------------------------------------------------- |
-| 1   | 20261110164145        | schema_initial               | `20261110170000_schema_initial.sql`                                             |
-| 2   | 20261110164217        | stock_noyau                  | `20261110170100_stock_noyau.sql`                                                |
-| 3   | 20261110164304        | securite_rls                 | `20261110170200_securite_rls.sql`                                               |
-| 4   | 20261110164326        | stockage_images              | `20261110170300_stockage_images.sql`                                            |
-| 5   | 20261110164359        | durcissement                 | `20261110170400_durcissement.sql`                                               |
-| 6   | 20261110172401        | catalogue_initial            | `20261110190000_catalogue_initial.sql`                                          |
-| 7   | 20261110172503        | disponibilite_statut         | `20261110190100_disponibilite_statut.sql`                                       |
-| 8   | 20261110174154        | commerce                     | `20261111090000_commerce.sql`                                                   |
-| 9   | 20261110191106        | whatsapp                     | `20261111120000_whatsapp.sql`                                                   |
-| 10  | 20261110192348        | stock                        | `20261111150000_stock.sql`                                                      |
-| 11  | 20261110200848        | fiches_produits              | `20261111180000_fiches_produits.sql`                                            |
-| 12  | 20261110202418        | contenances_etiquettes       | `20261111190000_contenances_etiquettes.sql`                                     |
-| 13  | 20261110204406        | rendez_vous                  | `20261111200000_rendez_vous.sql`                                                |
-| 14  | 20261111062931        | tableau_de_bord              | `20261111220000_tableau_de_bord.sql`                                            |
-| 15  | 20261111065427        | analyse                      | `20261111230000_analyse.sql`                                                    |
-| 16  | 20261111072709        | tableau_de_bord_v2           | `20261112090000_tableau_de_bord_v2.sql` (voir § 3)                              |
-| 17  | 20261111081404        | agenda_v2                    | `20261112100000_agenda_v2.sql`                                                  |
-| 18  | 20261111081757        | notifications                | `20261112110000_notifications.sql`                                              |
-| 19  | 20261111081932        | carte                        | `20261112120000_carte.sql`                                                      |
-| 20  | 20261111082110        | contenus                     | `20261112130000_contenus.sql`                                                   |
-| 21  | 20261111091425        | pays_destinations            | `20261112140000_pays_destinations.sql` (morceau 1/4)                            |
-| 22  | 20261111091503        | pays_creer_commande          | `20261112140000_pays_destinations.sql` (morceau 2/4)                            |
-| 23  | 20261111091526        | pays_reservation_alerte      | `20261112140000_pays_destinations.sql` (morceau 3/4)                            |
-| 24  | 20261111091547        | pays_carte                   | `20261112140000_pays_destinations.sql` (morceau 4/4)                            |
-| 25  | 20261111095312        | carte_publique               | `20261112150000_carte_publique.sql`                                             |
-| 26  | 20261111111511        | prix_formats_cils            | `20261112160000_prix_formats_cils.sql`                                          |
-| 27  | 20261111113215        | fiches_nouveaux_produits     | `20261112170000_fiches_nouveaux_produits.sql`                                   |
-| 28  | 20261111123214        | stock_autonome_1_verrou      | `20261112180000_stock_autonome.sql` (morceau 1/4)                               |
-| 29  | 20261111123245        | stock_autonome_2_operations  | `20261112180000_stock_autonome.sql` (morceau 2/4)                               |
-| 30  | 20261111123414        | stock_autonome_3_produits    | `20261112180000_stock_autonome.sql` (morceau 3/4)                               |
-| 31  | 20261111123831        | stock_autonome_4_vue_tableau | `20261112180000_stock_autonome.sql` (morceau 4/4)                               |
-| 32  | 20261111130057        | historique_reglages          | `20261112190000_historique_reglages.sql`                                        |
-| 33  | 20261111131010        | promotions_1_objets          | `20261112200000_promotions.sql` (morceau 1/2)                                   |
-| 34  | 20261111131108        | promotions_2_prix_commande   | `20261112200000_promotions.sql` (morceau 2/2)                                   |
-| 35  | 20261111140718        | promotions_libelle           | `20261112210000_promotions_libelle.sql`                                         |
-| 36  | 20261111151814        | prestations                  | `20261112220000_prestations.sql`                                                |
-| 37  | 20261111153555        | services_remplissage         | `20261112230000_services_remplissage.sql`                                       |
-| 38  | 20261112115016        | badges_produits              | `20261113090000_badges_produits.sql`                                            |
-| 39  | 20261112123633        | badges_prestations           | `20261113100000_badges_prestations.sql`                                         |
-| 40  | 20261112134110        | prestation_ventilation       | `20261113110000_prestation_ventilation.sql`                                     |
-| 41  | 20261206192818        | permissions                  | `20261206100000_permissions.sql`                                                |
-| 42  | 20261206192845        | referentiels_commerce        | `20261206100100_referentiels_commerce.sql`                                      |
-| 43  | 20261206193017        | couts                        | `20261206100200_couts.sql`                                                      |
-| 44  | 20261206193334        | ventes_paiements_depenses    | `20261206100300_ventes_paiements_depenses.sql`                                  |
-| —   | _non appliquée_       | —                            | `20261207090000_lot_2_0_encaissements.sql` (lot 2.0, en attente d'autorisation) |
+| #   | Version en production | Nom en production            | Fichier du dépôt                                     |
+| --- | --------------------- | ---------------------------- | ---------------------------------------------------- |
+| 1   | 20261110164145        | schema_initial               | `20261110170000_schema_initial.sql`                  |
+| 2   | 20261110164217        | stock_noyau                  | `20261110170100_stock_noyau.sql`                     |
+| 3   | 20261110164304        | securite_rls                 | `20261110170200_securite_rls.sql`                    |
+| 4   | 20261110164326        | stockage_images              | `20261110170300_stockage_images.sql`                 |
+| 5   | 20261110164359        | durcissement                 | `20261110170400_durcissement.sql`                    |
+| 6   | 20261110172401        | catalogue_initial            | `20261110190000_catalogue_initial.sql`               |
+| 7   | 20261110172503        | disponibilite_statut         | `20261110190100_disponibilite_statut.sql`            |
+| 8   | 20261110174154        | commerce                     | `20261111090000_commerce.sql`                        |
+| 9   | 20261110191106        | whatsapp                     | `20261111120000_whatsapp.sql`                        |
+| 10  | 20261110192348        | stock                        | `20261111150000_stock.sql`                           |
+| 11  | 20261110200848        | fiches_produits              | `20261111180000_fiches_produits.sql`                 |
+| 12  | 20261110202418        | contenances_etiquettes       | `20261111190000_contenances_etiquettes.sql`          |
+| 13  | 20261110204406        | rendez_vous                  | `20261111200000_rendez_vous.sql`                     |
+| 14  | 20261111062931        | tableau_de_bord              | `20261111220000_tableau_de_bord.sql`                 |
+| 15  | 20261111065427        | analyse                      | `20261111230000_analyse.sql`                         |
+| 16  | 20261111072709        | tableau_de_bord_v2           | `20261112090000_tableau_de_bord_v2.sql` (voir § 3)   |
+| 17  | 20261111081404        | agenda_v2                    | `20261112100000_agenda_v2.sql`                       |
+| 18  | 20261111081757        | notifications                | `20261112110000_notifications.sql`                   |
+| 19  | 20261111081932        | carte                        | `20261112120000_carte.sql`                           |
+| 20  | 20261111082110        | contenus                     | `20261112130000_contenus.sql`                        |
+| 21  | 20261111091425        | pays_destinations            | `20261112140000_pays_destinations.sql` (morceau 1/4) |
+| 22  | 20261111091503        | pays_creer_commande          | `20261112140000_pays_destinations.sql` (morceau 2/4) |
+| 23  | 20261111091526        | pays_reservation_alerte      | `20261112140000_pays_destinations.sql` (morceau 3/4) |
+| 24  | 20261111091547        | pays_carte                   | `20261112140000_pays_destinations.sql` (morceau 4/4) |
+| 25  | 20261111095312        | carte_publique               | `20261112150000_carte_publique.sql`                  |
+| 26  | 20261111111511        | prix_formats_cils            | `20261112160000_prix_formats_cils.sql`               |
+| 27  | 20261111113215        | fiches_nouveaux_produits     | `20261112170000_fiches_nouveaux_produits.sql`        |
+| 28  | 20261111123214        | stock_autonome_1_verrou      | `20261112180000_stock_autonome.sql` (morceau 1/4)    |
+| 29  | 20261111123245        | stock_autonome_2_operations  | `20261112180000_stock_autonome.sql` (morceau 2/4)    |
+| 30  | 20261111123414        | stock_autonome_3_produits    | `20261112180000_stock_autonome.sql` (morceau 3/4)    |
+| 31  | 20261111123831        | stock_autonome_4_vue_tableau | `20261112180000_stock_autonome.sql` (morceau 4/4)    |
+| 32  | 20261111130057        | historique_reglages          | `20261112190000_historique_reglages.sql`             |
+| 33  | 20261111131010        | promotions_1_objets          | `20261112200000_promotions.sql` (morceau 1/2)        |
+| 34  | 20261111131108        | promotions_2_prix_commande   | `20261112200000_promotions.sql` (morceau 2/2)        |
+| 35  | 20261111140718        | promotions_libelle           | `20261112210000_promotions_libelle.sql`              |
+| 36  | 20261111151814        | prestations                  | `20261112220000_prestations.sql`                     |
+| 37  | 20261111153555        | services_remplissage         | `20261112230000_services_remplissage.sql`            |
+| 38  | 20261112115016        | badges_produits              | `20261113090000_badges_produits.sql`                 |
+| 39  | 20261112123633        | badges_prestations           | `20261113100000_badges_prestations.sql`              |
+| 40  | 20261112134110        | prestation_ventilation       | `20261113110000_prestation_ventilation.sql`          |
+| 41  | 20261206192818        | permissions                  | `20261206100000_permissions.sql`                     |
+| 42  | 20261206192845        | referentiels_commerce        | `20261206100100_referentiels_commerce.sql`           |
+| 43  | 20261206193017        | couts                        | `20261206100200_couts.sql`                           |
+| 44  | 20261206193334        | ventes_paiements_depenses    | `20261206100300_ventes_paiements_depenses.sql`       |
+| 45  | 20261206214423        | lot_2_0_encaissements        | `20261207090000_lot_2_0_encaissements.sql` (lot 2.0) |
 
-Bilan : 44 versions de production correspondent aux 37 fichiers, soit 37 − 3 + (4 + 4 + 2) = 44.
+Bilan : 44 versions de production correspondent aux 37 fichiers d'avant le lot 2.0, soit 37 − 3 + (4 + 4 + 2) = 44 ; le lot 2.0 ajoute la 45ᵉ (un fichier, une version).
 
 ## 3. Écart mineur connu (sans effet)
 
