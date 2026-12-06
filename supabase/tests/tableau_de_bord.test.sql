@@ -122,15 +122,26 @@ begin
   assert t -> 'alertes' -> 'commandes_en_attente' -> 0 ->> 'cliente' = 'Esther', 'cliente en attente';
   assert (t -> 'alertes' ->> 'a_expedier')::int = 4, 'B, C, D, E confirmées à expédier';
 
-  assert (t -> 'stock' ->> 'valeur_fcfa')::int = 4000 * (
-    select disponible from public.stocks s join public.variantes va on va.id = s.variante_id where va.sku = 'GD-LG-STD'
-  ), 'valeur du stock au dernier coût connu';
+  -- Phase 1 : la valeur du stock (coûts d'achat) est masquée au rôle ventes ; vérifiée plus bas pour la propriétaire.
+  assert t -> 'stock' -> 'valeur_fcfa' = 'null'::jsonb, 'valeur du stock masquée au rôle ventes';
   assert (t -> 'stock' ->> 'articles_sans_cout')::int = (t -> 'stock' ->> 'articles')::int - 1, 'un seul article avec coût saisi';
   assert (t -> 'stock' ->> 'articles')::int = (select count(*) from public.variantes va join public.produits p on p.id = va.produit_id where va.actif and p.archive_at is null), 'tous les formats suivis (publiés ou non)';
   assert jsonb_array_length(t -> 'pouls' -> 'jours') = 7 and jsonb_array_length(t -> 'pouls' -> 'semaines') = 8
     and jsonb_array_length(t -> 'pouls' -> 'mois') = 6, 'pouls : 7 jours, 8 semaines, 6 mois';
   assert (t -> 'pouls' -> 'jours' -> 6 ->> 'debut')::date = (now() at time zone 'Africa/Douala')::date, 'le pouls finit aujourd''hui';
   assert jsonb_typeof(t -> 'rendez_vous' -> 'liste_jour') = 'array', 'rendez-vous du jour';
+end $$;
+
+-- La propriétaire voit la valeur du stock au dernier coût connu (même calcul qu'avant la phase 1).
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000d3', 'owner-tdb@test.local');
+insert into public.profiles (id, nom, role) values ('00000000-0000-0000-0000-0000000000d3', 'Propriétaire', 'owner');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+do $$ begin
+  assert (public.tableau_de_bord('2025-03-01', '2025-03-31') -> 'stock' ->> 'valeur_fcfa')::int = 4000 * (
+    select disponible from public.stocks s join public.variantes va on va.id = s.variante_id where va.sku = 'GD-LG-STD'
+  ), 'valeur du stock au dernier coût connu';
 end $$;
 
 -- Pouls : une vente confirmée aujourd'hui apparaît dans le dernier jour, la semaine et le mois en cours.

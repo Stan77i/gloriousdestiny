@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { STATUTS_PAIEMENT, type ModePaiement } from '@/domain/statuts'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -11,7 +12,7 @@ const schemaResume = z.object({
   id: z.uuid(),
   reference: z.string(),
   statut: z.enum(['nouvelle', 'confirmee', 'expediee', 'livree', 'annulee', 'retournee']),
-  statut_paiement: z.enum(['non_paye', 'paye', 'rembourse']),
+  statut_paiement: z.enum(STATUTS_PAIEMENT),
   devise: z.enum(['XAF', 'XOF']),
   sous_total_fcfa: z.number().int(),
   frais_livraison_fcfa: z.number().int(),
@@ -211,7 +212,7 @@ export type DetailCommande = CommandeListe & {
   confirmeeLe: string | null
   annuleeLe: string | null
   motifAnnulation: string | null
-  modePaiement: 'especes' | 'mobile_money' | null
+  modePaiement: ModePaiement | null
   montantEncaisse: number | null
   referencePaiement: string | null
   payeLe: string | null
@@ -253,7 +254,7 @@ type LigneDetail = LigneListe & {
   confirmee_at: string | null
   annulee_at: string | null
   motif_annulation: string | null
-  mode_paiement: 'especes' | 'mobile_money' | null
+  mode_paiement: ModePaiement | null
   montant_encaisse_fcfa: number | null
   reference_paiement: string | null
   paye_at: string | null

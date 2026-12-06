@@ -98,3 +98,64 @@ else
   echo " ECHEC course blocage : réservation=$rdv blocage=$bloc" >&2
   exit 1
 fi
+
+# Phase 1 — Ventes en boutique simultanées sur la DERNIÈRE unité : une seule réussit,
+# puis une vente en boutique et une commande en ligne simultanées : jamais les deux.
+"${PSQL[@]}" <<'SQL'
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000c0c1', 'vendeuse-course@test.local') on conflict do nothing;
+insert into public.profiles (id, nom, role) values ('00000000-0000-0000-0000-00000000c0c1', 'Vendeuse', 'ventes') on conflict do nothing;
+insert into public.produits (sku, slug, nom, categorie_id, type, prix_fcfa, publie)
+select s, lower(s), 'Produit test ' || s, (select id from public.categories where slug = 'coiffage'), 'produit', 1000, true
+from unnest(array['TEST-COMPTOIR', 'TEST-MIXTE']) s;
+insert into public.variantes (produit_id, sku, libelle)
+select id, sku || '-1', 'Unique' from public.produits where sku in ('TEST-COMPTOIR', 'TEST-MIXTE');
+select private.appliquer_mouvement_stock(id, 'entree', 1, 0, 'manuel', null, null, 'test-entree-' || sku)
+from public.variantes where sku in ('TEST-COMPTOIR-1', 'TEST-MIXTE-1');
+SQL
+vente() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c1';
+select public.enregistrer_vente(jsonb_build_object(
+  'cle_idempotence', 'test-concurrence-vente-$1',
+  'lignes', jsonb_build_array(jsonb_build_object(
+    'variante_id', (select id from public.variantes where sku = '$2'), 'quantite', 1)),
+  'paiements', jsonb_build_array(jsonb_build_object('mode', 'especes', 'montant_fcfa', 1000))
+)) ->> 'reference';
+SQL
+}
+vente 1 TEST-COMPTOIR-1 > /tmp/gd-vente-1 & vente 2 TEST-COMPTOIR-1 > /tmp/gd-vente-2 & wait
+succes=$(grep -lE '^GD-V-' /tmp/gd-vente-1 /tmp/gd-vente-2 | wc -l)
+refus=$(grep -l 'STOCK_INSUFFISANT' /tmp/gd-vente-1 /tmp/gd-vente-2 | wc -l)
+etat=$("${PSQL[@]}" -t -A -c "select physique || '/' || reserve from public.stocks s join public.variantes v on v.id = s.variante_id where v.sku = 'TEST-COMPTOIR-1'")
+rm -f /tmp/gd-vente-1 /tmp/gd-vente-2
+if [ "$succes" = 1 ] && [ "$refus" = 1 ] && [ "$etat" = "0/0" ]; then
+  echo " TEST CONCURRENCE VENTE BOUTIQUE PASSÉ (1 vente acceptée, 1 refusée, stock 0/0)"
+else
+  echo " ECHEC concurrence vente boutique : succès=$succes refus=$refus stock=$etat" >&2
+  exit 1
+fi
+commande_mixte() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role anon;
+select public.creer_commande(jsonb_build_object(
+  'cle_idempotence', 'test-concurrence-mixte',
+  'cliente', jsonb_build_object('nom', 'Cliente mixte', 'telephone', '+237690000888'),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'),
+    'quartier', 'Akwa', 'point_de_repere', 'Rond-point'),
+  'lignes', jsonb_build_array(jsonb_build_object(
+    'variante_id', (select id from public.variantes where sku = 'TEST-MIXTE-1'), 'quantite', 1))
+)) ->> 'reference';
+SQL
+}
+vente 3 TEST-MIXTE-1 > /tmp/gd-mixte-1 & commande_mixte > /tmp/gd-mixte-2 & wait
+vendu=$(grep -cE '^GD-V-' /tmp/gd-mixte-1 || true)
+commande=$(grep -cE '^GD-' /tmp/gd-mixte-2 || true)
+etat=$("${PSQL[@]}" -t -A -c "select physique || '/' || reserve from public.stocks s join public.variantes v on v.id = s.variante_id where v.sku = 'TEST-MIXTE-1'")
+rm -f /tmp/gd-mixte-1 /tmp/gd-mixte-2
+if [ $((vendu + commande)) = 1 ] && { [ "$vendu" = 1 ] && [ "$etat" = "0/0" ] || [ "$commande" = 1 ] && [ "$etat" = "1/1" ]; }; then
+  echo " TEST CONCURRENCE BOUTIQUE/EN LIGNE PASSÉ (vente=$vendu, commande=$commande, stock $etat : jamais les deux)"
+else
+  echo " ECHEC concurrence boutique/en ligne : vente=$vendu commande=$commande stock=$etat" >&2
+  exit 1
+fi

@@ -1,5 +1,5 @@
 import type { TonBadge } from '@/components/ui/Badge'
-import type { StatutCommande, StatutLivraison, StatutPaiement } from './statuts'
+import type { ModePaiement, StatutCommande, StatutLivraison, StatutPaiement } from './statuts'
 
 /** Libellés et tons d'affichage des états métier (un mot + une couleur, jamais la couleur seule). */
 
@@ -14,6 +14,7 @@ export const STATUT_COMMANDE: Record<StatutCommande, { libelle: string; ton: Ton
 
 export const STATUT_PAIEMENT: Record<StatutPaiement, { libelle: string; ton: TonBadge }> = {
   non_paye: { libelle: 'Non payée', ton: 'neutre' },
+  partiel: { libelle: 'Payée en partie', ton: 'alerte' },
   paye: { libelle: 'Payée', ton: 'succes' },
   rembourse: { libelle: 'Remboursée', ton: 'info' },
 }
@@ -38,8 +39,13 @@ export const EVENEMENT_COMMANDE: Record<string, string> = {
   retour: 'Retour enregistré',
 }
 
-export const MODE_PAIEMENT: Record<'especes' | 'mobile_money', string> = {
+export const MODE_PAIEMENT: Record<ModePaiement, string> = {
   especes: 'Espèces',
+  wave: 'Wave',
+  orange_money: 'Orange Money',
+  mtn_momo: 'MTN MoMo',
+  virement: 'Virement bancaire',
+  autre: 'Autre',
   mobile_money: 'Mobile Money',
 }
 

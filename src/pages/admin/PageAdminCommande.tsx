@@ -631,8 +631,8 @@ export function PageAdminCommande() {
             )}
           </Panneau>
 
-          {c.statutPaiement === 'paye' && c.modePaiement && (
-            <Panneau titre="Paiement">
+          {(c.statutPaiement === 'paye' || c.statutPaiement === 'partiel') && c.modePaiement && (
+            <Panneau titre={c.statutPaiement === 'partiel' ? 'Paiement partiel' : 'Paiement'}>
               <p className="text-sm">
                 {MODE_PAIEMENT[c.modePaiement]} ·{' '}
                 <span className="chiffres">{formaterFcfa(c.montantEncaisse ?? 0)}</span>

@@ -362,6 +362,7 @@ const TYPES_FILTRABLES: TypeMouvement[] = [
   'reservation',
   'annulation_reservation',
   'vente',
+  'vente_comptoir',
   'retour',
   'perte',
   'correction',

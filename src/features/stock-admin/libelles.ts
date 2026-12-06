@@ -17,6 +17,10 @@ export const TYPE_MOUVEMENT: Record<TypeMouvement, { libelle: string; ton: TonBa
   correction: { libelle: 'Correction', ton: 'alerte' },
   transfert: { libelle: 'Transfert', ton: 'neutre' },
   livraison: { libelle: 'Livraison', ton: 'neutre' },
+  vente_comptoir: { libelle: 'Vente boutique', ton: 'info' },
+  usage_prestation: { libelle: 'Utilisé en prestation', ton: 'neutre' },
+  don: { libelle: 'Don', ton: 'neutre' },
+  endommage: { libelle: 'Endommagé', ton: 'danger' },
 }
 
 /** Variation signée lisible : +5, −3, 0 (signe moins typographique). */

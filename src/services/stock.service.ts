@@ -198,6 +198,10 @@ export type TypeMouvement =
   | 'correction'
   | 'transfert'
   | 'livraison'
+  | 'vente_comptoir'
+  | 'usage_prestation'
+  | 'don'
+  | 'endommage'
 
 export type Mouvement = {
   id: number

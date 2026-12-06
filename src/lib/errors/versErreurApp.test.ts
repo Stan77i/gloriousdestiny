@@ -63,3 +63,16 @@ describe('erreurs des rendez-vous', () => {
     expect(versErreurApp({ message: 'RDV_EXISTANTS: 2', code: 'P0001' }).code).toBe('rdv_existants')
   })
 })
+
+describe('erreurs des ventes en boutique (phase 1)', () => {
+  it('reconnaît les éléments introuvables des ventes, paiements et dépenses', () => {
+    for (const prefixe of ['VENTE_INTROUVABLE', 'PAIEMENT_INTROUVABLE', 'DEPENSE_INTROUVABLE']) {
+      expect(versErreurApp({ message: prefixe, code: 'P0002' }).code).toBe('introuvable')
+    }
+  })
+  it('garde le détail du refus de remise', () => {
+    const e = versErreurApp({ message: 'ACCES_REFUSE: remise au-dela de 20 %', code: '42501' })
+    expect(e.code).toBe('acces_refuse')
+    expect(e.detail).toContain('20 %')
+  })
+})

@@ -13,10 +13,19 @@ export const STATUTS_COMMANDE = [
 ] as const
 export type StatutCommande = (typeof STATUTS_COMMANDE)[number]
 
-export const STATUTS_PAIEMENT = ['non_paye', 'paye', 'rembourse'] as const
+export const STATUTS_PAIEMENT = ['non_paye', 'partiel', 'paye', 'rembourse'] as const
 export type StatutPaiement = (typeof STATUTS_PAIEMENT)[number]
 
-export const MODES_PAIEMENT = ['especes', 'mobile_money'] as const
+/** Modes de paiement : table modes_paiement (phase 1). mobile_money : ancien mode générique, conservé pour l'historique. */
+export const MODES_PAIEMENT = [
+  'especes',
+  'wave',
+  'orange_money',
+  'mtn_momo',
+  'virement',
+  'autre',
+  'mobile_money',
+] as const
 export type ModePaiement = (typeof MODES_PAIEMENT)[number]
 
 export const STATUTS_LIVRAISON = ['a_preparer', 'expediee', 'livree', 'echec', 'retournee'] as const
@@ -35,6 +44,10 @@ export const TYPES_MOUVEMENT = [
   'correction',
   'transfert',
   'livraison',
+  'vente_comptoir',
+  'usage_prestation',
+  'don',
+  'endommage',
 ] as const
 export type TypeMouvement = (typeof TYPES_MOUVEMENT)[number]
 
