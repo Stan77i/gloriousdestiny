@@ -2795,6 +2795,7 @@ export type Database = {
       message_whatsapp_commande: { Args: { p_id: string }; Returns: string }
       modifier_article: { Args: { p: Json }; Returns: undefined }
       obtenir_vente: { Args: { p_id: string }; Returns: Json }
+      paiements_commande: { Args: { p_id: string }; Returns: Json }
       prestations_tres_demandees: {
         Args: Record<PropertyKey, never>
         Returns: string[]

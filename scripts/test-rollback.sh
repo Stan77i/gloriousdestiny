@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vérifie que les retours arrière de la phase 1 ramènent exactement au schéma d'avant,
+# Vérifie que les retours arrière de la phase 1 et du lot 2.0 ramènent exactement au schéma d'avant,
 # que les anciens tests passent sur ce schéma, puis que les migrations se réappliquent.
 # Prérequis : PostgreSQL 16+ local (comme scripts/test-db.sh).
 set -euo pipefail
@@ -8,6 +8,7 @@ PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -
 WORK="$(mktemp -d)"
 PORT="${PGPORT_TEST:-54332}"
 PHASE='20261206100'
+LOT20='20261207090000' # lot 2.0 (encaissements), appliqué après la phase 1
 cleanup() { "$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 if [ "$(id -u)" = "0" ]; then RUN=(runuser -u postgres --); chown -R postgres "$WORK"; else RUN=(); fi
@@ -31,13 +32,13 @@ for db in avant cycle; do
   base "$db" -f "$ROOT/supabase/tests/local_supabase_stubs.sql"
 done
 for f in "$ROOT"/supabase/migrations/*.sql; do
-  case "$(basename "$f")" in $PHASE*) ;; *) base avant -f "$f" ;; esac
+  case "$(basename "$f")" in $PHASE*|$LOT20*) ;; *) base avant -f "$f" ;; esac
   base cycle -f "$f"
 done
 for db in avant cycle; do base "$db" -f "$ROOT/supabase/seed.sql" >/dev/null; done
 
 echo "retour arrière (ordre inverse)"
-for f in $(ls "$ROOT"/supabase/rollback/$PHASE*.down.sql | sort -r); do echo "  $(basename "$f")"; base cycle -f "$f" 2>&1 | grep -v NOTICE || true; done
+for f in $(ls "$ROOT"/supabase/rollback/$PHASE*.down.sql "$ROOT"/supabase/rollback/$LOT20*.down.sql | sort -r); do echo "  $(basename "$f")"; base cycle -f "$f" 2>&1 | grep -v NOTICE || true; done
 if diff <(schema avant) <(schema cycle) > "$WORK/diff"; then
   echo " SCHÉMA IDENTIQUE À CELUI D'AVANT LA PHASE 1"
 else
@@ -48,7 +49,7 @@ lancer() { # Lance un fichier de test et échoue s'il n'affiche pas son message 
   echo "$sortie" | grep -E 'PASSÉS' || { echo " ECHEC : $1" >&2; exit 1; }
 }
 for t in "$ROOT"/supabase/tests/*.test.sql; do
-  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql|valorisation_differee.test.sql) continue ;; esac  # tests de la phase 1
+  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql|valorisation_differee.test.sql|encaissements_commandes.test.sql) continue ;; esac  # tests de la phase 1 et du lot 2.0
   # Tests dont les règles ont changé avec la phase 1 (valeur du stock masquée au rôle ventes, coûts d'achat
   # interdits au rôle stock) : on rejoue leur version d'origine, tirée de git.
   case "$(basename "$t")" in tableau_de_bord.test.sql|stock.test.sql)
@@ -60,9 +61,70 @@ for t in "$ROOT"/supabase/tests/*.test.sql; do
 done
 rm -f "$ROOT/supabase/tests/.avant_phase1.sql"
 
-echo "réapplication de la phase 1"
-for f in "$ROOT"/supabase/migrations/$PHASE*.sql; do base cycle -f "$f"; done
+echo "réapplication de la phase 1 et du lot 2.0"
+for f in "$ROOT"/supabase/migrations/$PHASE*.sql "$ROOT"/supabase/migrations/$LOT20*.sql; do base cycle -f "$f"; done
 for t in "$ROOT"/supabase/tests/*.test.sql; do lancer "$t"; done
+
+echo "lot 2.0 seul : retour arrière avec des versements enregistrés, puis réapplication"
+base postgres -c "create database sanslot20"
+base sanslot20 -f "$ROOT/supabase/tests/local_supabase_stubs.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  case "$(basename "$f")" in $LOT20*) ;; *) base sanslot20 -f "$f" ;; esac
+done
+base sanslot20 -f "$ROOT/supabase/seed.sql" >/dev/null
+schema cycle > "$WORK/schema_lot20"
+base cycle -f "$ROOT/supabase/rollback/${LOT20}_lot_2_0_encaissements.down.sql" 2>&1 | grep -v NOTICE || true
+if diff <(schema sanslot20) <(schema cycle) > "$WORK/diff"; then
+  echo " SCHÉMA IDENTIQUE À CELUI D'AVANT LE LOT 2.0"
+else
+  echo " ECHEC : le schéma diffère après retour arrière du lot 2.0" >&2; head -40 "$WORK/diff" >&2; exit 1
+fi
+# Avec des données (base séparée, pour ne pas fausser les tests) : versements conservés, réapplication possible.
+base postgres -c "create database donnees"
+base donnees -f "$ROOT/supabase/tests/local_supabase_stubs.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do base donnees -f "$f"; done
+base donnees -f "$ROOT/supabase/seed.sql" >/dev/null
+base donnees >/dev/null <<'SQL'
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000020b1', 'rb-lot20@test.local');
+insert into public.profiles (id, nom, role) values ('00000000-0000-0000-0000-0000000020b1', 'Propriétaire lot 2.0', 'owner');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000020b1';
+select public.receptionner(jsonb_build_object('cle_idempotence', 'rb-lot20-reception', 'lignes', jsonb_build_array(
+  jsonb_build_object('variante_id', (select id from public.variantes where sku = 'GD-LG-60'), 'quantite', 2, 'cout_unitaire_fcfa', 3000))));
+reset role;
+set role anon;
+select public.creer_commande(jsonb_build_object('cle_idempotence', 'rb-lot20-commande',
+  'cliente', jsonb_build_object('nom', 'Cliente retour arrière', 'telephone', '+237690009020'),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'), 'quartier', 'Akwa', 'point_de_repere', 'Rond-point'),
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select id from public.variantes where sku = 'GD-LG-60'), 'quantite', 1))));
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000020b1';
+select public.confirmer_commande(id) from public.commandes where cle_idempotence = 'rb-lot20-commande';
+select public.ajouter_paiement(jsonb_build_object('commande_id', (select id from public.commandes where cle_idempotence = 'rb-lot20-commande'),
+  'montant_fcfa', 1000, 'mode', 'wave', 'reference', 'RB-LOT20-1', 'cle_idempotence', 'rb-lot20-versement'));
+SQL
+versements() { base donnees -t -A -c "select count(*) || ':' || md5(string_agg(p::text, '' order by p.id)) from public.paiements p"; }
+c_avant=$(versements)
+base donnees -f "$ROOT/supabase/rollback/${LOT20}_lot_2_0_encaissements.down.sql" 2>&1 | grep -v NOTICE || true
+[ "$(versements)" = "$c_avant" ] && [ "${c_avant%%:*}" = 1 ] && echo " VERSEMENTS CONSERVÉS APRÈS RETOUR ARRIÈRE DU LOT 2.0 ($c_avant)" || { echo " ECHEC : versements modifiés ($c_avant)" >&2; exit 1; }
+refs=$(base donnees -t -A -c "select string_agg(code || '=' || exige_reference, ',' order by code) from public.modes_paiement where code in ('wave', 'orange_money', 'mtn_momo')")
+[ "$refs" = "mtn_momo=false,orange_money=false,wave=false" ] && echo " MODES MOBILES REVENUS À L'ÉTAT D'AVANT ($refs)" || { echo " ECHEC modes : $refs" >&2; exit 1; }
+base donnees -f "$ROOT"/supabase/migrations/${LOT20}_lot_2_0_encaissements.sql
+[ "$(versements)" = "$c_avant" ] && echo " LOT 2.0 RÉAPPLIQUÉ SUR UNE BASE CONTENANT DES VERSEMENTS" || { echo " ECHEC réapplication avec données" >&2; exit 1; }
+for t in "$ROOT"/supabase/tests/*.test.sql; do
+  case "$(basename "$t")" in encaissements_commandes.test.sql) continue ;; esac
+  # Avant le lot 2.0, Wave, Orange Money et MTN MoMo n'exigeaient pas de référence : les tests en fournissent une, sans effet.
+  lancer "$t"
+done
+base cycle -f "$ROOT"/supabase/migrations/${LOT20}_lot_2_0_encaissements.sql
+if diff "$WORK/schema_lot20" <(schema cycle) > "$WORK/diff"; then
+  echo " LOT 2.0 RÉAPPLIQUÉ : SCHÉMA IDENTIQUE"
+else
+  echo " ECHEC : le schéma diffère après réapplication du lot 2.0" >&2; head -40 "$WORK/diff" >&2; exit 1
+fi
+for t in "$ROOT"/supabase/tests/*.test.sql; do lancer "$t"; done
+base cycle -f "$ROOT/supabase/rollback/${LOT20}_lot_2_0_encaissements.down.sql" 2>&1 | grep -v NOTICE || true
 
 echo "avec des données réelles : ventes archivées, jamais supprimées ; retour des contraintes refusé"
 archives() { base cycle -t -A -c "select count(*) from pg_namespace where nspname like 'archive_phase1_%'"; }

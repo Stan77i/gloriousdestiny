@@ -64,9 +64,15 @@ const COLONNES: Colonne<CommandeListe>[] = [
     cellule: (c) => (
       <span className="flex flex-wrap gap-1.5">
         <Badge ton={STATUT_COMMANDE[c.statut].ton}>{STATUT_COMMANDE[c.statut].libelle}</Badge>
-        {c.statutPaiement === 'paye' && (
-          <Badge ton={STATUT_PAIEMENT.paye.ton}>{STATUT_PAIEMENT.paye.libelle}</Badge>
+        {c.statutPaiement !== 'non_paye' && (
+          <Badge ton={STATUT_PAIEMENT[c.statutPaiement].ton}>
+            {STATUT_PAIEMENT[c.statutPaiement].libelle}
+          </Badge>
         )}
+        {c.statut === 'annulee' &&
+          (c.statutPaiement === 'paye' || c.statutPaiement === 'partiel') && (
+            <Badge ton="danger">À rembourser</Badge>
+          )}
       </span>
     ),
   },

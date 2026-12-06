@@ -1,33 +1,24 @@
 import { useState } from 'react'
-import {
-  ArrowLeft,
-  Check,
-  MessageCircle,
-  PackageCheck,
-  Truck,
-  Undo2,
-  Wallet,
-  X,
-} from 'lucide-react'
+import { ArrowLeft, Check, MessageCircle, PackageCheck, Truck, Undo2, X } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { useNotifications } from '@/components/feedback/notifications/useNotifications'
 import { Alerte } from '@/components/ui/Alerte'
 import { Badge } from '@/components/ui/Badge'
 import { Bouton } from '@/components/ui/Bouton'
 import { EtatChargement, EtatErreur } from '@/components/ui/Etats'
-import { CaseACocher, Champ, Saisie, Selection, ZoneTexte } from '@/components/ui/Champs'
+import { CaseACocher, Champ, Saisie, ZoneTexte } from '@/components/ui/Champs'
 import { Modale } from '@/components/ui/Modale'
 import { Panneau } from '@/components/ui/Panneau'
 import { classesBouton } from '@/components/ui/classesBouton'
 import {
   EVENEMENT_COMMANDE,
-  MODE_PAIEMENT,
   STATUT_COMMANDE,
   STATUT_LIVRAISON,
   STATUT_PAIEMENT,
 } from '@/domain/libelles'
 import { aRole } from '@/domain/roles'
 import { useAuth } from '@/features/auth/useAuth'
+import { PanneauVersements } from '@/features/commandes-admin/PanneauVersements'
 import {
   useActionCommande,
   useCommande,
@@ -52,11 +43,13 @@ function ModaleAnnulation({
   onFermer,
   onValider,
   enCours,
+  argentRecu,
 }: {
   ouverte: boolean
   onFermer: () => void
   onValider: (motif: string) => void
   enCours: boolean
+  argentRecu: boolean
 }) {
   const [motif, setMotif] = useState('')
   return (
@@ -95,105 +88,11 @@ function ModaleAnnulation({
           />
         )}
       </Champ>
-    </Modale>
-  )
-}
-
-function ModalePaiement({
-  ouverte,
-  total,
-  onFermer,
-  onValider,
-  enCours,
-}: {
-  ouverte: boolean
-  total: number
-  onFermer: () => void
-  onValider: (p: { mode: 'especes' | 'mobile_money'; montant: number; reference?: string }) => void
-  enCours: boolean
-}) {
-  const [mode, setMode] = useState<'especes' | 'mobile_money'>('especes')
-  const [montant, setMontant] = useState(String(total))
-  const [reference, setReference] = useState('')
-  const valeur = Number.parseInt(montant.replace(/\s/g, ''), 10)
-  const valide =
-    Number.isInteger(valeur) && valeur > 0 && (mode === 'especes' || reference.trim().length > 0)
-  return (
-    <Modale
-      ouverte={ouverte}
-      onFermer={onFermer}
-      titre="Enregistrer le paiement"
-      description="Encaissement à la livraison."
-      pied={
-        <>
-          <Bouton variante="fantome" onClick={onFermer}>
-            Annuler
-          </Bouton>
-          <Bouton
-            enCours={enCours}
-            disabled={!valide}
-            onClick={() => {
-              onValider({
-                mode,
-                montant: valeur,
-                ...(mode === 'mobile_money' ? { reference: reference.trim() } : {}),
-              })
-            }}
-          >
-            Enregistrer
-          </Bouton>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-5">
-        <Champ libelle="Mode de paiement" obligatoire>
-          {(a) => (
-            <Selection
-              {...a}
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value as 'especes' | 'mobile_money')
-              }}
-            >
-              <option value="especes">Espèces</option>
-              <option value="mobile_money">Mobile Money</option>
-            </Selection>
-          )}
-        </Champ>
-        <Champ
-          libelle="Montant encaissé (FCFA)"
-          obligatoire
-          aide={`Total de la commande : ${formaterFcfa(total)}`}
-        >
-          {(a) => (
-            <Saisie
-              {...a}
-              inputMode="numeric"
-              value={montant}
-              onChange={(e) => {
-                setMontant(e.target.value)
-              }}
-            />
-          )}
-        </Champ>
-        {mode === 'mobile_money' && (
-          <Champ
-            libelle="Référence de la transaction"
-            obligatoire
-            aide="Numéro reçu par SMS (Orange Money, MTN MoMo…)."
-          >
-            {(a) => (
-              <Saisie
-                {...a}
-                value={reference}
-                onChange={(e) => {
-                  setReference(e.target.value)
-                }}
-              />
-            )}
-          </Champ>
-        )}
-      </div>
+      {argentRecu && (
+        <Alerte ton="alerte" titre="De l’argent a déjà été reçu" className="mt-4">
+          Après l’annulation, il apparaîtra en trop-perçu à rembourser à la cliente.
+        </Alerte>
+      )}
     </Modale>
   )
 }
@@ -365,7 +264,7 @@ export function PageAdminCommande() {
   const auth = useAuth()
   const { notifier } = useNotifications()
   const role = auth.statut === 'connecte' ? (auth.profil?.role ?? null) : null
-  const [modale, setModale] = useState<'annulation' | 'paiement' | 'retour' | null>(null)
+  const [modale, setModale] = useState<'annulation' | 'retour' | null>(null)
   const [notes, setNotes] = useState<string | null>(null)
   useTitreDocument(commande.data?.reference ?? 'Commande')
 
@@ -398,8 +297,6 @@ export function PageAdminCommande() {
   const retournable =
     (c.statut === 'livree' || c.statut === 'retournee') &&
     c.lignes.some((l) => l.quantite > l.quantiteRetournee)
-  const encaissable =
-    ['confirmee', 'expediee', 'livree'].includes(c.statut) && c.statutPaiement === 'non_paye'
 
   return (
     <section className="flex flex-col gap-6">
@@ -454,17 +351,6 @@ export function PageAdminCommande() {
               }}
             >
               Marquer livrée
-            </Bouton>
-          )}
-          {encaissable && logistique && (
-            <Bouton
-              variante="secondaire"
-              icone={<Wallet />}
-              onClick={() => {
-                setModale('paiement')
-              }}
-            >
-              Encaisser
             </Bouton>
           )}
           {retournable && aRole(role, ['ventes', 'logistique', 'stock']) && (
@@ -546,6 +432,8 @@ export function PageAdminCommande() {
               </div>
             </dl>
           </Panneau>
+
+          <PanneauVersements commandeId={c.id} />
 
           <Panneau titre="Historique">
             <ol className="flex flex-col gap-4">
@@ -631,21 +519,6 @@ export function PageAdminCommande() {
             )}
           </Panneau>
 
-          {(c.statutPaiement === 'paye' || c.statutPaiement === 'partiel') && c.modePaiement && (
-            <Panneau titre={c.statutPaiement === 'partiel' ? 'Paiement partiel' : 'Paiement'}>
-              <p className="text-sm">
-                {MODE_PAIEMENT[c.modePaiement]} ·{' '}
-                <span className="chiffres">{formaterFcfa(c.montantEncaisse ?? 0)}</span>
-              </p>
-              {c.referencePaiement && (
-                <p className="chiffres mt-1 text-[13px] text-encre-3">Réf. {c.referencePaiement}</p>
-              )}
-              {c.payeLe && (
-                <p className="mt-1 text-[13px] text-encre-3">{formaterDateHeure(c.payeLe)}</p>
-              )}
-            </Panneau>
-          )}
-
           <Panneau titre="Notes internes" sousTitre="Visibles par l’équipe uniquement">
             <ZoneTexte
               aria-label="Notes internes"
@@ -688,6 +561,7 @@ export function PageAdminCommande() {
           setModale(null)
         }}
         enCours={action.isPending}
+        argentRecu={c.statutPaiement === 'paye' || c.statutPaiement === 'partiel'}
         onValider={(motif) => {
           lancer({ type: 'annuler', motif }, `${c.reference} annulée. Stock libéré.`)
         }}
@@ -700,17 +574,6 @@ export function PageAdminCommande() {
           }}
         />
       )}
-      <ModalePaiement
-        ouverte={modale === 'paiement'}
-        total={c.total}
-        onFermer={() => {
-          setModale(null)
-        }}
-        enCours={action.isPending}
-        onValider={(p) => {
-          lancer({ type: 'encaisser', ...p }, 'Paiement enregistré.')
-        }}
-      />
     </section>
   )
 }

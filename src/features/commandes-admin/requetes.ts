@@ -8,6 +8,13 @@ import {
   messageWhatsappCommande,
   type StatutCommande,
 } from '@/services/commandes.service'
+import {
+  annulerVersement,
+  enregistrerVersement,
+  etatVersements,
+  listerModesActifs,
+  type NouveauVersement,
+} from '@/services/versements.service'
 
 /** Requêtes de l'administration. Les commandes se rafraîchissent seules (file « À confirmer »). */
 
@@ -72,7 +79,6 @@ type Action =
   | { type: 'annuler'; motif: string }
   | { type: 'expedier' }
   | { type: 'livrer' }
-  | { type: 'encaisser'; mode: 'especes' | 'mobile_money'; montant: number; reference?: string }
   | { type: 'annoter'; notes: string }
 
 export function useActionCommande(id: string) {
@@ -88,8 +94,6 @@ export function useActionCommande(id: string) {
           return actionsCommande.expedier(id)
         case 'livrer':
           return actionsCommande.livrer(id)
-        case 'encaisser':
-          return actionsCommande.encaisser(id, a.mode, a.montant, a.reference)
         case 'annoter':
           return actionsCommande.annoter(id, a.notes)
       }
@@ -102,6 +106,39 @@ export function useAnnoterCliente(id: string) {
   const invalider = useInvalider()
   return useMutation({
     mutationFn: (notes: string) => annoterCliente(id, notes),
+    onSettled: invalider,
+  })
+}
+
+/** Versements reçus d'une commande : dû, reçu, solde, trop-perçu, liste (calculés par la base). */
+export function useVersements(commandeId: string) {
+  return useQuery({
+    queryKey: ['admin', 'versements', commandeId],
+    queryFn: () => etatVersements(commandeId),
+  })
+}
+
+/** Modes de paiement actifs (table modes_paiement), relus au plus toutes les 5 minutes. */
+export function useModesActifs() {
+  return useQuery({
+    queryKey: ['admin', 'modes-paiement'],
+    queryFn: listerModesActifs,
+    staleTime: 5 * 60_000,
+  })
+}
+
+type ActionVersement =
+  | ({ type: 'enregistrer' } & Omit<NouveauVersement, 'commandeId'>)
+  | { type: 'annuler'; id: string; motif: string; cle: string }
+
+/** Enregistrer ou annuler un versement, puis relire la commande, ses versements et les listes. */
+export function useActionVersement(commandeId: string) {
+  const invalider = useInvalider()
+  return useMutation({
+    mutationFn: (a: ActionVersement) =>
+      a.type === 'enregistrer'
+        ? enregistrerVersement({ ...a, commandeId })
+        : annulerVersement(a.id, a.motif, a.cle),
     onSettled: invalider,
   })
 }

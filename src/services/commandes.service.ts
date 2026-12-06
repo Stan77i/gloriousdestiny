@@ -372,15 +372,6 @@ export const actionsCommande = {
     appeler(() => supabase().rpc('annuler_commande', { p_id: id, p_motif: motif })),
   expedier: (id: string) => appeler(() => supabase().rpc('expedier_commande', { p_id: id })),
   livrer: (id: string) => appeler(() => supabase().rpc('livrer_commande', { p_id: id })),
-  encaisser: (id: string, mode: 'especes' | 'mobile_money', montant: number, reference?: string) =>
-    appeler(() =>
-      supabase().rpc('enregistrer_paiement', {
-        p_id: id,
-        p_mode: mode,
-        p_montant_fcfa: montant,
-        ...(reference ? { p_reference: reference } : {}),
-      }),
-    ),
   annoter: (id: string, notes: string) =>
     appeler(() => supabase().rpc('annoter_commande', { p_id: id, p_notes: notes })),
 }

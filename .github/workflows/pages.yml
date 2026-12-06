@@ -1,5 +1,7 @@
 # Publie le site compilé sur GitHub Pages à chaque poussée sur main.
 # Réglage unique côté GitHub : Settings > Pages > Source = « GitHub Actions ».
+# Contrôles obligatoires AVANT publication (lot 2.0) : types, lint, format, tests, build, secrets.
+# Une seule étape en échec arrête le job « construire » ; « publier » (needs: construire) n'est alors pas lancé.
 name: Publication GitHub Pages
 
 on:
@@ -25,7 +27,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - name: Installer les dépendances (versions verrouillées)
+        run: npm ci
+      - name: Vérifier les types TypeScript
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Format
+        run: npm run format:check
+      - name: Tests Vitest
+        run: npm run test
       - name: Compiler
         run: npm run build
         env:
@@ -34,6 +45,8 @@ jobs:
           # publishable. Jamais de clé secrète ici ; la sécurité repose sur les règles RLS.
           VITE_SUPABASE_URL: https://jsaggenlgszbosgjymmz.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_occKRM_8rtgHqyjtKcHIBA_WV_ToWz-
+      - name: Rechercher des secrets
+        run: npm run check:secrets
       # Application d'une seule page : toute adresse inconnue renvoie l'application,
       # qui affiche la bonne page (ou sa propre page 404).
       - run: cp dist/index.html dist/404.html

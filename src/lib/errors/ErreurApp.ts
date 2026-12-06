@@ -21,6 +21,10 @@ export type CodeErreur =
   | 'stock_negatif'
   | 'sous_reserve'
   | 'confirmation_requise'
+  | 'reference_requise'
+  | 'reference_deja_utilisee'
+  | 'montant_depasse'
+  | 'remboursement_depasse'
   | 'configuration'
   | 'inconnue'
 
@@ -71,6 +75,13 @@ export const MESSAGES: Record<CodeErreur, string> = {
   sous_reserve:
     'Impossible : des unités sont réservées par des commandes en cours. Le stock ne peut pas descendre sous ces réservations.',
   confirmation_requise: 'Baisse importante : confirmez-la avant de l’enregistrer.',
+  reference_requise:
+    'Indiquez la référence de la transaction (numéro reçu par SMS) : elle est obligatoire pour ce mode.',
+  reference_deja_utilisee:
+    'Cette référence de transaction est déjà enregistrée sur un autre versement. Vérifiez le numéro reçu par SMS.',
+  montant_depasse:
+    'Montant impossible : l’argent reçu dépasserait le montant dû par la cliente. Vérifiez le montant.',
+  remboursement_depasse: 'Montant impossible : le remboursement dépasserait l’argent reçu.',
   configuration: "L'application est mal configurée. Contactez l'équipe Glorious Destiny.",
   inconnue: 'Une erreur inattendue est survenue. Réessayez dans un instant.',
 }

@@ -81,3 +81,47 @@ describe('erreurs des ventes en boutique (phase 1)', () => {
     expect(e.detail).toContain('20 %')
   })
 })
+
+describe('erreurs des versements (lot 2.0)', () => {
+  it('donne un message précis pour chaque refus de versement', () => {
+    expect(
+      versErreurApp({
+        message: "TRANSITION_IMPOSSIBLE: l'argent reçu dépasserait le montant dû (30 000 FCFA)",
+        code: 'P0001',
+      }).code,
+    ).toBe('montant_depasse')
+    expect(
+      versErreurApp({
+        message: "TRANSITION_IMPOSSIBLE: les remboursements dépasseraient l'argent reçu",
+        code: 'P0001',
+      }).code,
+    ).toBe('remboursement_depasse')
+    expect(versErreurApp({ message: 'VALIDATION: reference_paiement', code: '22023' }).code).toBe(
+      'reference_requise',
+    )
+    expect(
+      versErreurApp({ message: 'REFERENCE_DEJA_UTILISEE: WV-1 déjà enregistrée', code: '23505' })
+        .code,
+    ).toBe('reference_deja_utilisee')
+  })
+  it('reconnaît le doublon bloqué par l’index lors d’une écriture simultanée', () => {
+    expect(
+      versErreurApp({
+        message:
+          'duplicate key value violates unique constraint "paiements_reference_mobile_unique"',
+        code: '23505',
+      }).code,
+    ).toBe('reference_deja_utilisee')
+  })
+  it('garde les autres transitions refusées', () => {
+    expect(
+      versErreurApp({
+        message: 'TRANSITION_IMPOSSIBLE: commande annulee : encaissement impossible',
+        code: 'P0001',
+      }).code,
+    ).toBe('transition')
+    expect(versErreurApp({ message: 'VALIDATION: mode_paiement', code: '22023' }).code).toBe(
+      'validation',
+    )
+  })
+})

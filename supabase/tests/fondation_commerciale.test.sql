@@ -142,21 +142,21 @@ end $$;
 -- ---------------------------------------------------------------------------
 select pg_temp.attendre_erreur(format($f$select public.enregistrer_vente(jsonb_build_object('cle_idempotence', 'p1-vente-err-nom',
   'lignes', jsonb_build_array(jsonb_build_object('variante_id', %L, 'quantite', 2)),
-  'paiements', jsonb_build_array(jsonb_build_object('mode', 'wave', 'montant_fcfa', 2000))))$f$, pg_temp.id('colle')),
+  'paiements', jsonb_build_array(jsonb_build_object('mode', 'wave', 'montant_fcfa', 2000, 'reference', 'P1-WAVE-0001'))))$f$, pg_temp.id('colle')),
   'nom de la cliente requis');
 do $$ begin assert pg_temp.physique('colle') = 1495, 'refus sans effet sur le stock'; end $$;
 
 insert into ids select 'vente2', (public.enregistrer_vente(jsonb_build_object(
   'cle_idempotence', 'p1-vente-0000002', 'nom_client', 'Awa',
   'lignes', jsonb_build_array(jsonb_build_object('variante_id', pg_temp.id('colle'), 'quantite', 2)),
-  'paiements', jsonb_build_array(jsonb_build_object('mode', 'wave', 'montant_fcfa', 2000)))) ->> 'id')::uuid;
+  'paiements', jsonb_build_array(jsonb_build_object('mode', 'wave', 'montant_fcfa', 2000, 'reference', 'P1-WAVE-0002')))) ->> 'id')::uuid;
 do $$ begin
   assert (select statut_paiement || '/' || encaisse_fcfa from public.ventes where id = pg_temp.id('vente2')) = 'partiel/2000', 'partiel';
   assert (public.obtenir_vente(pg_temp.id('vente2')) ->> 'reste_fcfa')::integer = 4000, 'reste 4 000';
   perform public.ajouter_paiement(jsonb_build_object('vente_id', pg_temp.id('vente2'), 'mode', 'orange_money',
-    'montant_fcfa', 4000, 'cle_idempotence', 'p1-paiement-0002'));
+    'montant_fcfa', 4000, 'reference', 'P1-OM-0002', 'cle_idempotence', 'p1-paiement-0002'));
   perform public.ajouter_paiement(jsonb_build_object('vente_id', pg_temp.id('vente2'), 'mode', 'orange_money',
-    'montant_fcfa', 4000, 'cle_idempotence', 'p1-paiement-0002'));
+    'montant_fcfa', 4000, 'reference', 'P1-OM-0002', 'cle_idempotence', 'p1-paiement-0002'));
   assert (select statut_paiement || '/' || encaisse_fcfa from public.ventes where id = pg_temp.id('vente2')) = 'paye/6000', 'soldée (rejeu sans doublon)';
   assert (select count(*) from public.paiements where vente_id = pg_temp.id('vente2')) = 2, 'deux règlements';
 end $$;
@@ -193,7 +193,7 @@ insert into ids select 'vente4', (public.enregistrer_vente(jsonb_build_object(
   'lignes', jsonb_build_array(
     jsonb_build_object('variante_id', pg_temp.id('colle'), 'quantite', 3),
     jsonb_build_object('variante_id', pg_temp.id('gel'), 'quantite', 1)),
-  'paiements', jsonb_build_array(jsonb_build_object('mode', 'mtn_momo', 'montant_fcfa', 9999)))) ->> 'id')::uuid;
+  'paiements', jsonb_build_array(jsonb_build_object('mode', 'mtn_momo', 'montant_fcfa', 9999, 'reference', 'P1-MOMO-0001')))) ->> 'id')::uuid;
 do $$ begin
   assert (select total_fcfa from public.ventes where id = pg_temp.id('vente4')) = 9999, '11 000 − 1 001';
   assert (select sum(remise_repartie_fcfa) from public.vente_lignes where vente_id = pg_temp.id('vente4')) = 1001, 'remise répartie exacte';
@@ -363,7 +363,7 @@ select public.confirmer_commande(pg_temp.id('commande1'));
 select pg_temp.attendre_erreur(format($f$select public.ajouter_paiement(jsonb_build_object('commande_id', %L, 'mode', 'especes',
   'montant_fcfa', 2000000, 'cle_idempotence', 'p1-cmd-trop'))$f$, pg_temp.id('commande1')), 'dépasserait le montant dû');
 select public.ajouter_paiement(jsonb_build_object('commande_id', pg_temp.id('commande1'), 'mode', 'wave',
-  'montant_fcfa', 50000, 'cle_idempotence', 'p1-cmd-acompte'));
+  'montant_fcfa', 50000, 'reference', 'P1-WAVE-CMD-1', 'cle_idempotence', 'p1-cmd-acompte'));
 do $$ begin
   assert (select statut_paiement || '/' || montant_encaisse_fcfa || '/' || mode_paiement from public.commandes
           where id = pg_temp.id('commande1')) = 'partiel/50000/wave', 'commande partiellement payée';

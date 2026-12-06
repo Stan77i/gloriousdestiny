@@ -160,3 +160,58 @@ else
   echo " ECHEC concurrence boutique/en ligne : vente=$vendu commande=$commande stock=$etat" >&2
   exit 1
 fi
+
+# Lot 2.0 — Versements simultanés sur une même commande en ligne (double clic, deux téléphones) :
+# même clé → un seul versement ; même référence Wave → un seul ; deux versements dépassant le dû → un seul.
+"${PSQL[@]}" >/dev/null <<'SQL'
+insert into public.produits (sku, slug, nom, categorie_id, type, prix_fcfa, publie)
+select 'TEST-VERSEMENT', 'test-versement', 'Produit test versements', id, 'produit', 10000, true
+from public.categories where slug = 'coiffage';
+insert into public.variantes (produit_id, sku, libelle)
+select id, 'TEST-VERSEMENT-1', 'Unique' from public.produits where sku = 'TEST-VERSEMENT';
+select private.appliquer_mouvement_stock(id, 'entree', 3, 0, 'manuel', null, null, 'test-entree-versement')
+from public.variantes where sku = 'TEST-VERSEMENT-1';
+set role anon;
+select public.creer_commande(jsonb_build_object('cle_idempotence', 'test-concurrence-versement-' || n,
+  'cliente', jsonb_build_object('nom', 'Cliente versement ' || n, 'telephone', '+23769000077' || n),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'),
+    'quartier', 'Akwa', 'point_de_repere', 'Rond-point'),
+  'lignes', jsonb_build_array(jsonb_build_object(
+    'variante_id', (select id from public.variantes where sku = 'TEST-VERSEMENT-1'), 'quantite', 1)))) ->> 'reference'
+from generate_series(1, 3) n;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c1';
+select public.confirmer_commande(id) from public.commandes where cle_idempotence like 'test-concurrence-versement-%';
+SQL
+verser() { # $1 n° de commande, $2 clé, $3 montant, $4 mode, $5 référence
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c1';
+select 'OK-' || (public.ajouter_paiement(jsonb_build_object(
+  'commande_id', (select id from public.commandes where cle_idempotence = 'test-concurrence-versement-$1'),
+  'montant_fcfa', $3, 'mode', '$4', 'reference', nullif('$5', ''), 'cle_idempotence', '$2')) ->> 'statut_paiement');
+SQL
+}
+nb_versements() {
+  "${PSQL[@]}" -t -A -c "select count(*) from public.paiements p join public.commandes c on c.id = p.commande_id
+    where c.cle_idempotence = 'test-concurrence-versement-$1' and p.statut = 'valide'"
+}
+verser 1 test-versement-double-clic 5000 especes '' > /tmp/gd-versement-1 &
+verser 1 test-versement-double-clic 5000 especes '' > /tmp/gd-versement-2 & wait
+verser 2 test-versement-wave-a 4000 wave WV-COURSE-1 > /tmp/gd-versement-3 &
+verser 3 test-versement-wave-b 4000 wave wv-course-1 > /tmp/gd-versement-4 & wait
+verser 2 test-versement-depasse-a 6000 especes '' > /tmp/gd-versement-5 &
+verser 2 test-versement-depasse-b 6000 especes '' > /tmp/gd-versement-6 & wait
+double=$(nb_versements 1)
+wave=$(( $(nb_versements 2) + $(nb_versements 3) - $(grep -c '^OK-' /tmp/gd-versement-5 /tmp/gd-versement-6 | awk -F: '{s+=$2} END {print s}') ))
+depasse=$(grep -h '^OK-' /tmp/gd-versement-5 /tmp/gd-versement-6 | wc -l)
+total2=$("${PSQL[@]}" -t -A -c "select coalesce(sum(p.montant_fcfa), 0) from public.paiements p join public.commandes c on c.id = p.commande_id
+  where c.cle_idempotence = 'test-concurrence-versement-2' and p.statut = 'valide'")
+rm -f /tmp/gd-versement-[1-6]
+if [ "$double" = 1 ] && [ "$wave" = 1 ] && [ "$depasse" -le 1 ] && [ "$total2" -le 10000 ]; then
+  echo " TEST CONCURRENCE VERSEMENTS PASSÉ (double clic=$double, même référence Wave=$wave, reçu commande 2=$total2 ≤ 10000)"
+else
+  echo " ECHEC concurrence versements : double=$double wave=$wave dépassement=$depasse reçu=$total2" >&2
+  exit 1
+fi

@@ -12,6 +12,11 @@ const PREFIXES_METIER: [string, CodeErreur][] = [
   ['CONFIRMATION_REQUISE', 'confirmation_requise'],
   ['VALIDATION_ADMIN_REQUISE', 'validation_admin'],
   ['TROP_DE_COMMANDES', 'trop_de_commandes'],
+  // Versements (lot 2.0) : messages précis, avant les préfixes génériques.
+  ["TRANSITION_IMPOSSIBLE: l'argent reçu dépasserait", 'montant_depasse'],
+  ['TRANSITION_IMPOSSIBLE: les remboursements dépasseraient', 'remboursement_depasse'],
+  ['VALIDATION: reference_paiement', 'reference_requise'],
+  ['REFERENCE_DEJA_UTILISEE', 'reference_deja_utilisee'],
   ['TRANSITION_IMPOSSIBLE', 'transition'],
   ['CRENEAU_INDISPONIBLE', 'creneau_indisponible'],
   ['TROP_DE_RENDEZ_VOUS', 'trop_de_rendez_vous'],
@@ -68,6 +73,9 @@ export function versErreurApp(erreur: unknown): ErreurApp {
     for (const [prefixe, code] of PREFIXES_METIER) {
       if (message.startsWith(prefixe)) return new ErreurApp(code, message, { cause: erreur })
     }
+    // Doublon bloqué par l'index (écriture simultanée) : même message que le contrôle de la fonction.
+    if (message.includes('paiements_reference_mobile_unique'))
+      return new ErreurApp('reference_deja_utilisee', message, { cause: erreur })
     const code = e.code ? CODES_SQL[e.code] : undefined
     if (code) return new ErreurApp(code, message, { cause: erreur })
     if (e.status === 401) return new ErreurApp('non_connecte', message, { cause: erreur })

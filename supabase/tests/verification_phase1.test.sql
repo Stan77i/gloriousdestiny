@@ -118,7 +118,7 @@ insert into ids select 'A', pg_temp.vendre('v1-vente-A-comptant', 2, 20000);
 insert into ids select 'A2', (public.enregistrer_vente(jsonb_build_object('cle_idempotence', 'v1-vente-A2-deux-modes',
   'lignes', jsonb_build_array(jsonb_build_object('variante_id', pg_temp.id('p'), 'quantite', 1)),
   'paiements', jsonb_build_array(jsonb_build_object('mode', 'especes', 'montant_fcfa', 4000),
-                                 jsonb_build_object('mode', 'wave', 'montant_fcfa', 6000)))) ->> 'id')::uuid;
+                                 jsonb_build_object('mode', 'wave', 'montant_fcfa', 6000, 'reference', 'V1-WAVE-A2')))) ->> 'id')::uuid;
 do $$ begin
   assert (select count(*) from public.ventes where id in (pg_temp.id('A'), pg_temp.id('A2'))
           and cliente_id is null and nom_client_libre is null and statut_paiement = 'paye') = 2, 'comptant sans cliente';
@@ -182,9 +182,9 @@ do $$ begin
   assert (select count(*) from public.ventes where cle_idempotence = 'v1-vente-A-comptant') = 1, 'une vente';
   -- ajouter_paiement
   perform public.ajouter_paiement(jsonb_build_object('vente_id', pg_temp.id('B'), 'mode', 'orange_money',
-    'montant_fcfa', 5000, 'cle_idempotence', 'v1-paie-B-0001'));
+    'montant_fcfa', 5000, 'reference', 'V1-OM-B-0001', 'cle_idempotence', 'v1-paie-B-0001'));
   perform public.ajouter_paiement(jsonb_build_object('vente_id', pg_temp.id('B'), 'mode', 'orange_money',
-    'montant_fcfa', 5000, 'cle_idempotence', 'v1-paie-B-0001'));
+    'montant_fcfa', 5000, 'reference', 'V1-OM-B-0001', 'cle_idempotence', 'v1-paie-B-0001'));
   assert pg_temp.etat(pg_temp.id('B')) = '30000/0/15000/15000/partiel', 'paiement ajouté une seule fois';
 end $$;
 select pg_temp.attendre_erreur(format($f$select public.ajouter_paiement(jsonb_build_object('vente_id', %L, 'mode', 'especes',
