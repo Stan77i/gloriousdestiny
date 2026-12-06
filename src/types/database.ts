@@ -26,6 +26,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           consentement_at?: string
@@ -61,6 +62,7 @@ export type Database = {
           telephone_alternatif: string | null
           ville_id: number
         }
+        ComputedFields: never
         Insert: {
           adresse?: string | null
           cliente_id: string
@@ -109,6 +111,7 @@ export type Database = {
           telephone: string
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
           annulee_at?: string | null
           consentement_at: string
@@ -157,6 +160,7 @@ export type Database = {
           entite_id: string | null
           id: number
         }
+        ComputedFields: never
         Insert: {
           action: string
           apres?: Json | null
@@ -190,6 +194,7 @@ export type Database = {
           retire_at: string | null
           retire_par: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cree_par?: string | null
@@ -223,6 +228,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -245,6 +251,34 @@ export type Database = {
         }
         Relationships: []
       }
+      categories_depenses: {
+        Row: {
+          actif: boolean
+          code: string
+          created_at: string
+          libelle: string
+          ordre: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actif?: boolean
+          code: string
+          created_at?: string
+          libelle: string
+          ordre?: number
+          updated_at?: string
+        }
+        Update: {
+          actif?: boolean
+          code?: string
+          created_at?: string
+          libelle?: string
+          ordre?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       clientes: {
         Row: {
           auth_user_id: string | null
@@ -257,6 +291,7 @@ export type Database = {
           telephone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           created_at?: string
@@ -300,6 +335,7 @@ export type Database = {
           statut_apres: string
           statut_avant: string | null
         }
+        ComputedFields: never
         Insert: {
           auteur_id?: string | null
           commande_id: string
@@ -341,6 +377,7 @@ export type Database = {
           total_ligne_fcfa: number
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
           commande_id: string
           id?: string
@@ -385,6 +422,82 @@ export type Database = {
           },
         ]
       }
+      commande_lignes_couts: {
+        Row: {
+          cout_unitaire_fige_fcfa: number
+          created_at: string
+          estime: boolean
+          ligne_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cout_unitaire_fige_fcfa: number
+          created_at?: string
+          estime?: boolean
+          ligne_id: string
+        }
+        Update: {
+          cout_unitaire_fige_fcfa?: number
+          created_at?: string
+          estime?: boolean
+          ligne_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commande_lignes_couts_ligne_id_fkey"
+            columns: ["ligne_id"]
+            isOneToOne: true
+            referencedRelation: "commande_lignes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commande_retours: {
+        Row: {
+          auteur_id: string | null
+          commande_id: string
+          commande_ligne_id: string
+          created_at: string
+          id: string
+          montant_fcfa: number
+          quantite: number
+        }
+        ComputedFields: never
+        Insert: {
+          auteur_id?: string | null
+          commande_id: string
+          commande_ligne_id: string
+          created_at?: string
+          id?: string
+          montant_fcfa: number
+          quantite: number
+        }
+        Update: {
+          auteur_id?: string | null
+          commande_id?: string
+          commande_ligne_id?: string
+          created_at?: string
+          id?: string
+          montant_fcfa?: number
+          quantite?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commande_retours_commande_id_fkey"
+            columns: ["commande_id"]
+            isOneToOne: false
+            referencedRelation: "commandes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commande_retours_commande_ligne_id_fkey"
+            columns: ["commande_ligne_id"]
+            isOneToOne: false
+            referencedRelation: "commande_lignes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       commandes: {
         Row: {
           annulee_at: string | null
@@ -414,6 +527,7 @@ export type Database = {
           updated_at: string
           ville_id: number
         }
+        ComputedFields: never
         Insert: {
           annulee_at?: string | null
           canal?: string
@@ -479,6 +593,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "commandes_mode_paiement_fk"
+            columns: ["mode_paiement"]
+            isOneToOne: false
+            referencedRelation: "modes_paiement"
+            referencedColumns: ["code"]
+          },
+          {
             foreignKeyName: "commandes_ville_id_fkey"
             columns: ["ville_id"]
             isOneToOne: false
@@ -510,6 +631,7 @@ export type Database = {
           updated_at: string
           video_url: string | null
         }
+        ComputedFields: never
         Insert: {
           auteur?: string | null
           consentement_cliente?: boolean
@@ -578,6 +700,110 @@ export type Database = {
           },
         ]
       }
+      couts_historique: {
+        Row: {
+          ancien_cout_fcfa: number | null
+          auteur_id: string | null
+          cle_idempotence: string | null
+          cout_entree_fcfa: number | null
+          created_at: string
+          id: number
+          motif: string | null
+          nouveau_cout_fcfa: number
+          origine: string
+          quantite_avant: number
+          quantite_entree: number
+          reference_id: string | null
+          variante_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ancien_cout_fcfa?: number | null
+          auteur_id?: string | null
+          cle_idempotence?: string | null
+          cout_entree_fcfa?: number | null
+          created_at?: string
+          id?: never
+          motif?: string | null
+          nouveau_cout_fcfa: number
+          origine: string
+          quantite_avant: number
+          quantite_entree: number
+          reference_id?: string | null
+          variante_id: string
+        }
+        Update: {
+          ancien_cout_fcfa?: number | null
+          auteur_id?: string | null
+          cle_idempotence?: string | null
+          cout_entree_fcfa?: number | null
+          created_at?: string
+          id?: never
+          motif?: string | null
+          nouveau_cout_fcfa?: number
+          origine?: string
+          quantite_avant?: number
+          quantite_entree?: number
+          reference_id?: string | null
+          variante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "couts_historique_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "variantes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "couts_historique_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "vue_stock"
+            referencedColumns: ["variante_id"]
+          },
+        ]
+      }
+      couts_variantes: {
+        Row: {
+          cout_moyen_fcfa: number | null
+          estime: boolean
+          maj_at: string
+          quantite_sans_cout: number
+          variante_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cout_moyen_fcfa?: number | null
+          estime?: boolean
+          maj_at?: string
+          quantite_sans_cout?: number
+          variante_id: string
+        }
+        Update: {
+          cout_moyen_fcfa?: number | null
+          estime?: boolean
+          maj_at?: string
+          quantite_sans_cout?: number
+          variante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "couts_variantes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: true
+            referencedRelation: "variantes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "couts_variantes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: true
+            referencedRelation: "vue_stock"
+            referencedColumns: ["variante_id"]
+          },
+        ]
+      }
       demandes_prestations: {
         Row: {
           cle_idempotence: string
@@ -596,6 +822,7 @@ export type Database = {
           traitee_at: string | null
           traitee_par: string | null
         }
+        ComputedFields: never
         Insert: {
           cle_idempotence: string
           created_at?: string
@@ -640,6 +867,79 @@ export type Database = {
           },
         ]
       }
+      depenses: {
+        Row: {
+          annulee_at: string | null
+          annulee_par: string | null
+          auteur_id: string | null
+          categorie: string
+          cle_annulation: string | null
+          cle_idempotence: string
+          created_at: string
+          date_depense: string
+          description: string | null
+          id: string
+          justificatif_chemin: string | null
+          mode: string
+          montant_fcfa: number
+          motif_annulation: string | null
+          statut: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annulee_at?: string | null
+          annulee_par?: string | null
+          auteur_id?: string | null
+          categorie: string
+          cle_annulation?: string | null
+          cle_idempotence: string
+          created_at?: string
+          date_depense: string
+          description?: string | null
+          id?: string
+          justificatif_chemin?: string | null
+          mode: string
+          montant_fcfa: number
+          motif_annulation?: string | null
+          statut?: string
+          updated_at?: string
+        }
+        Update: {
+          annulee_at?: string | null
+          annulee_par?: string | null
+          auteur_id?: string | null
+          categorie?: string
+          cle_annulation?: string | null
+          cle_idempotence?: string
+          created_at?: string
+          date_depense?: string
+          description?: string | null
+          id?: string
+          justificatif_chemin?: string | null
+          mode?: string
+          montant_fcfa?: number
+          motif_annulation?: string | null
+          statut?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "depenses_categorie_fkey"
+            columns: ["categorie"]
+            isOneToOne: false
+            referencedRelation: "categories_depenses"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "depenses_mode_fkey"
+            columns: ["mode"]
+            isOneToOne: false
+            referencedRelation: "modes_paiement"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       deverrouillages_stock: {
         Row: {
           auteur_id: string | null
@@ -648,6 +948,7 @@ export type Database = {
           motif: string
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
           auteur_id?: string | null
           created_at?: string
@@ -688,6 +989,7 @@ export type Database = {
           jour_semaine: number
           pas_minutes: number
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           heure_debut: string
@@ -713,6 +1015,7 @@ export type Database = {
           id: number
           nom: string
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           code: string
@@ -736,6 +1039,7 @@ export type Database = {
           id: string
           motif: string | null
         }
+        ComputedFields: never
         Insert: {
           date: string
           ferme?: boolean
@@ -765,6 +1069,7 @@ export type Database = {
           updated_at: string
           ville: string | null
         }
+        ComputedFields: never
         Insert: {
           archive_at?: string | null
           created_at?: string
@@ -797,6 +1102,7 @@ export type Database = {
           texte_alternatif: string
           variante_id: string | null
         }
+        ComputedFields: never
         Insert: {
           chemin_storage: string
           created_at?: string
@@ -862,6 +1168,7 @@ export type Database = {
           updated_at: string
           ville_id: number
         }
+        ComputedFields: never
         Insert: {
           adresse?: string | null
           commande_id: string
@@ -909,6 +1216,85 @@ export type Database = {
           },
         ]
       }
+      modes_paiement: {
+        Row: {
+          actif: boolean
+          code: string
+          created_at: string
+          exige_reference: boolean
+          libelle: string
+          ordre: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actif?: boolean
+          code: string
+          created_at?: string
+          exige_reference?: boolean
+          libelle: string
+          ordre?: number
+          updated_at?: string
+        }
+        Update: {
+          actif?: boolean
+          code?: string
+          created_at?: string
+          exige_reference?: boolean
+          libelle?: string
+          ordre?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      mouvements_couts: {
+        Row: {
+          cout_unitaire_fcfa: number
+          mouvement_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          cout_unitaire_fcfa: number
+          mouvement_id: number
+        }
+        Update: {
+          cout_unitaire_fcfa?: number
+          mouvement_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mouvements_couts_mouvement_id_fkey"
+            columns: ["mouvement_id"]
+            isOneToOne: true
+            referencedRelation: "mouvements_stock"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mouvements_sans_cout: {
+        Row: {
+          mouvement_id: number
+          quantite: number
+        }
+        ComputedFields: never
+        Insert: {
+          mouvement_id: number
+          quantite: number
+        }
+        Update: {
+          mouvement_id?: number
+          quantite?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mouvements_sans_cout_mouvement_id_fkey"
+            columns: ["mouvement_id"]
+            isOneToOne: true
+            referencedRelation: "mouvements_stock"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mouvements_stock: {
         Row: {
           auteur_id: string | null
@@ -926,6 +1312,7 @@ export type Database = {
           type: string
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
           auteur_id?: string | null
           cle_idempotence?: string | null
@@ -987,18 +1374,19 @@ export type Database = {
           cle_dedup: string
           corps: string
           created_at: string
-          donnees: Json
+          donnees: NonNullable<Json>
           id: number
           lien: string | null
           role_cible: string | null
           titre: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           cle_dedup: string
           corps: string
           created_at?: string
-          donnees?: Json
+          donnees?: NonNullable<Json>
           id?: never
           lien?: string | null
           role_cible?: string | null
@@ -1009,7 +1397,7 @@ export type Database = {
           cle_dedup?: string
           corps?: string
           created_at?: string
-          donnees?: Json
+          donnees?: NonNullable<Json>
           id?: never
           lien?: string | null
           role_cible?: string | null
@@ -1024,6 +1412,7 @@ export type Database = {
           notification_id: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           lu_at?: string
           notification_id: number
@@ -1044,27 +1433,111 @@ export type Database = {
           },
         ]
       }
+      paiements: {
+        Row: {
+          annule_at: string | null
+          annule_par: string | null
+          auteur_id: string | null
+          cle_annulation: string | null
+          cle_idempotence: string
+          commande_id: string | null
+          created_at: string
+          id: string
+          mode: string
+          montant_fcfa: number
+          motif_annulation: string | null
+          origine: string
+          recu_at: string
+          reference: string | null
+          sens: string
+          statut: string
+          vente_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          annule_at?: string | null
+          annule_par?: string | null
+          auteur_id?: string | null
+          cle_annulation?: string | null
+          cle_idempotence: string
+          commande_id?: string | null
+          created_at?: string
+          id?: string
+          mode: string
+          montant_fcfa: number
+          motif_annulation?: string | null
+          origine?: string
+          recu_at?: string
+          reference?: string | null
+          sens?: string
+          statut?: string
+          vente_id?: string | null
+        }
+        Update: {
+          annule_at?: string | null
+          annule_par?: string | null
+          auteur_id?: string | null
+          cle_annulation?: string | null
+          cle_idempotence?: string
+          commande_id?: string | null
+          created_at?: string
+          id?: string
+          mode?: string
+          montant_fcfa?: number
+          motif_annulation?: string | null
+          origine?: string
+          recu_at?: string
+          reference?: string | null
+          sens?: string
+          statut?: string
+          vente_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "paiements_commande_id_fkey"
+            columns: ["commande_id"]
+            isOneToOne: false
+            referencedRelation: "commandes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "paiements_mode_fkey"
+            columns: ["mode"]
+            isOneToOne: false
+            referencedRelation: "modes_paiement"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "paiements_vente_id_fkey"
+            columns: ["vente_id"]
+            isOneToOne: false
+            referencedRelation: "ventes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parametres: {
         Row: {
           cle: string
           modifie_par: string | null
           public: boolean
           updated_at: string
-          valeur: Json
+          valeur: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           cle: string
           modifie_par?: string | null
           public?: boolean
           updated_at?: string
-          valeur: Json
+          valeur: NonNullable<Json>
         }
         Update: {
           cle?: string
           modifie_par?: string | null
           public?: boolean
           updated_at?: string
-          valeur?: Json
+          valeur?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -1079,6 +1552,7 @@ export type Database = {
           ordre: number
           zero_initial_retire: boolean
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           chiffres_max: number
@@ -1110,6 +1584,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           heures_calmes_debut?: string | null
           heures_calmes_fin?: string | null
@@ -1136,7 +1611,7 @@ export type Database = {
           created_at: string
           delai_appro_jours: number | null
           description: string | null
-          fiche: Json
+          fiche: NonNullable<Json>
           id: string
           nom: string
           nouveau_jusqu_au: string | null
@@ -1149,6 +1624,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           archive_at?: string | null
           categorie_id: string
@@ -1156,7 +1632,7 @@ export type Database = {
           created_at?: string
           delai_appro_jours?: number | null
           description?: string | null
-          fiche?: Json
+          fiche?: NonNullable<Json>
           id?: string
           nom: string
           nouveau_jusqu_au?: string | null
@@ -1176,7 +1652,7 @@ export type Database = {
           created_at?: string
           delai_appro_jours?: number | null
           description?: string | null
-          fiche?: Json
+          fiche?: NonNullable<Json>
           id?: string
           nom?: string
           nouveau_jusqu_au?: string | null
@@ -1208,6 +1684,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           created_at?: string
@@ -1241,6 +1718,7 @@ export type Database = {
           valeur: number
           variante_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           created_at?: string
@@ -1302,25 +1780,38 @@ export type Database = {
       }
       reception_lignes: {
         Row: {
+          cout_revient_unitaire_fcfa: number | null
           cout_unitaire_fcfa: number | null
           id: string
+          part_frais_fcfa: number
           quantite: number
+          quantite_sans_cout: number | null
           reception_id: string
           variante_id: string
+          vendues_avant_valorisation: number | null
         }
+        ComputedFields: never
         Insert: {
+          cout_revient_unitaire_fcfa?: number | null
           cout_unitaire_fcfa?: number | null
           id?: string
+          part_frais_fcfa?: number
           quantite: number
+          quantite_sans_cout?: number | null
           reception_id: string
           variante_id: string
+          vendues_avant_valorisation?: number | null
         }
         Update: {
+          cout_revient_unitaire_fcfa?: number | null
           cout_unitaire_fcfa?: number | null
           id?: string
+          part_frais_fcfa?: number
           quantite?: number
+          quantite_sans_cout?: number | null
           reception_id?: string
           variante_id?: string
+          vendues_avant_valorisation?: number | null
         }
         Relationships: [
           {
@@ -1349,27 +1840,49 @@ export type Database = {
       receptions: {
         Row: {
           auteur_id: string | null
+          cle_valorisation: string | null
           created_at: string
           date_reception: string
           fournisseur_id: string | null
+          frais_annexes_fcfa: number
           id: string
+          mode_paiement: string | null
+          note: string | null
           reference_fournisseur: string | null
+          total_fcfa: number | null
+          valorisee_at: string | null
+          valorisee_par: string | null
         }
+        ComputedFields: never
         Insert: {
           auteur_id?: string | null
+          cle_valorisation?: string | null
           created_at?: string
           date_reception?: string
           fournisseur_id?: string | null
+          frais_annexes_fcfa?: number
           id?: string
+          mode_paiement?: string | null
+          note?: string | null
           reference_fournisseur?: string | null
+          total_fcfa?: number | null
+          valorisee_at?: string | null
+          valorisee_par?: string | null
         }
         Update: {
           auteur_id?: string | null
+          cle_valorisation?: string | null
           created_at?: string
           date_reception?: string
           fournisseur_id?: string | null
+          frais_annexes_fcfa?: number
           id?: string
+          mode_paiement?: string | null
+          note?: string | null
           reference_fournisseur?: string | null
+          total_fcfa?: number | null
+          valorisee_at?: string | null
+          valorisee_par?: string | null
         }
         Relationships: [
           {
@@ -1378,6 +1891,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "fournisseurs"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receptions_mode_paiement_fkey"
+            columns: ["mode_paiement"]
+            isOneToOne: false
+            referencedRelation: "modes_paiement"
+            referencedColumns: ["code"]
           },
         ]
       }
@@ -1406,6 +1926,7 @@ export type Database = {
           statut: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           annule_at?: string | null
           annule_par?: string | null
@@ -1482,6 +2003,7 @@ export type Database = {
           statut_apres: string
           statut_avant: string | null
         }
+        ComputedFields: never
         Insert: {
           auteur_id?: string | null
           created_at?: string
@@ -1532,6 +2054,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           archive_at?: string | null
           coup_de_coeur?: boolean
@@ -1581,8 +2104,9 @@ export type Database = {
           updated_at: string
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
-          disponible?: number | null
+          disponible?: never
           emplacement_id: number
           physique?: number
           reserve?: number
@@ -1590,7 +2114,7 @@ export type Database = {
           variante_id: string
         }
         Update: {
-          disponible?: number | null
+          disponible?: never
           emplacement_id?: number
           physique?: number
           reserve?: number
@@ -1624,7 +2148,7 @@ export type Database = {
       variantes: {
         Row: {
           actif: boolean
-          attributs: Json
+          attributs: NonNullable<Json>
           created_at: string
           id: string
           libelle: string
@@ -1633,9 +2157,10 @@ export type Database = {
           sku: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
-          attributs?: Json
+          attributs?: NonNullable<Json>
           created_at?: string
           id?: string
           libelle: string
@@ -1646,7 +2171,7 @@ export type Database = {
         }
         Update: {
           actif?: boolean
-          attributs?: Json
+          attributs?: NonNullable<Json>
           created_at?: string
           id?: string
           libelle?: string
@@ -1672,6 +2197,296 @@ export type Database = {
           },
         ]
       }
+      vente_lignes: {
+        Row: {
+          id: string
+          intervenante_id: string | null
+          nom_snapshot: string
+          position: number
+          prix_catalogue_fcfa: number
+          prix_unitaire_fcfa: number
+          quantite: number
+          quantite_retournee: number
+          remise_repartie_fcfa: number
+          service_id: string | null
+          total_ligne_fcfa: number
+          type: string
+          variante_id: string | null
+          vente_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          intervenante_id?: string | null
+          nom_snapshot: string
+          position: number
+          prix_catalogue_fcfa: number
+          prix_unitaire_fcfa: number
+          quantite: number
+          quantite_retournee?: number
+          remise_repartie_fcfa?: number
+          service_id?: string | null
+          total_ligne_fcfa: number
+          type?: string
+          variante_id?: string | null
+          vente_id: string
+        }
+        Update: {
+          id?: string
+          intervenante_id?: string | null
+          nom_snapshot?: string
+          position?: number
+          prix_catalogue_fcfa?: number
+          prix_unitaire_fcfa?: number
+          quantite?: number
+          quantite_retournee?: number
+          remise_repartie_fcfa?: number
+          service_id?: string | null
+          total_ligne_fcfa?: number
+          type?: string
+          variante_id?: string | null
+          vente_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vente_lignes_intervenante_id_fkey"
+            columns: ["intervenante_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vente_lignes_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vente_lignes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "variantes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vente_lignes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "vue_stock"
+            referencedColumns: ["variante_id"]
+          },
+          {
+            foreignKeyName: "vente_lignes_vente_id_fkey"
+            columns: ["vente_id"]
+            isOneToOne: false
+            referencedRelation: "ventes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vente_lignes_couts: {
+        Row: {
+          cout_unitaire_fige_fcfa: number
+          created_at: string
+          estime: boolean
+          ligne_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cout_unitaire_fige_fcfa: number
+          created_at?: string
+          estime?: boolean
+          ligne_id: string
+        }
+        Update: {
+          cout_unitaire_fige_fcfa?: number
+          created_at?: string
+          estime?: boolean
+          ligne_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vente_lignes_couts_ligne_id_fkey"
+            columns: ["ligne_id"]
+            isOneToOne: true
+            referencedRelation: "vente_lignes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vente_retour_lignes: {
+        Row: {
+          quantite: number
+          remis_en_stock: boolean
+          retour_id: string
+          valeur_fcfa: number
+          vente_ligne_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          quantite: number
+          remis_en_stock: boolean
+          retour_id: string
+          valeur_fcfa: number
+          vente_ligne_id: string
+        }
+        Update: {
+          quantite?: number
+          remis_en_stock?: boolean
+          retour_id?: string
+          valeur_fcfa?: number
+          vente_ligne_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vente_retour_lignes_retour_id_fkey"
+            columns: ["retour_id"]
+            isOneToOne: false
+            referencedRelation: "vente_retours"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vente_retour_lignes_vente_ligne_id_fkey"
+            columns: ["vente_ligne_id"]
+            isOneToOne: false
+            referencedRelation: "vente_lignes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vente_retours: {
+        Row: {
+          auteur_id: string | null
+          cle_idempotence: string
+          created_at: string
+          id: string
+          montant_fcfa: number
+          motif: string
+          rembourse_fcfa: number
+          type: string
+          vente_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auteur_id?: string | null
+          cle_idempotence: string
+          created_at?: string
+          id?: string
+          montant_fcfa: number
+          motif: string
+          rembourse_fcfa?: number
+          type: string
+          vente_id: string
+        }
+        Update: {
+          auteur_id?: string | null
+          cle_idempotence?: string
+          created_at?: string
+          id?: string
+          montant_fcfa?: number
+          motif?: string
+          rembourse_fcfa?: number
+          type?: string
+          vente_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vente_retours_vente_id_fkey"
+            columns: ["vente_id"]
+            isOneToOne: false
+            referencedRelation: "ventes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ventes: {
+        Row: {
+          annulee_at: string | null
+          annulee_par: string | null
+          appareil: string | null
+          auteur_id: string | null
+          canal: string
+          cle_idempotence: string
+          cliente_id: string | null
+          created_at: string
+          date_vente: string
+          encaisse_fcfa: number
+          enregistree_at: string
+          id: string
+          montant_retourne_fcfa: number
+          motif_annulation: string | null
+          nom_client_libre: string | null
+          note: string | null
+          reference: string
+          remise_fcfa: number
+          sous_total_fcfa: number
+          statut: string
+          statut_paiement: string
+          total_fcfa: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annulee_at?: string | null
+          annulee_par?: string | null
+          appareil?: string | null
+          auteur_id?: string | null
+          canal?: string
+          cle_idempotence: string
+          cliente_id?: string | null
+          created_at?: string
+          date_vente: string
+          encaisse_fcfa?: number
+          enregistree_at?: string
+          id?: string
+          montant_retourne_fcfa?: number
+          motif_annulation?: string | null
+          nom_client_libre?: string | null
+          note?: string | null
+          reference: string
+          remise_fcfa?: number
+          sous_total_fcfa: number
+          statut?: string
+          statut_paiement?: string
+          total_fcfa: number
+          updated_at?: string
+        }
+        Update: {
+          annulee_at?: string | null
+          annulee_par?: string | null
+          appareil?: string | null
+          auteur_id?: string | null
+          canal?: string
+          cle_idempotence?: string
+          cliente_id?: string | null
+          created_at?: string
+          date_vente?: string
+          encaisse_fcfa?: number
+          enregistree_at?: string
+          id?: string
+          montant_retourne_fcfa?: number
+          motif_annulation?: string | null
+          nom_client_libre?: string | null
+          note?: string | null
+          reference?: string
+          remise_fcfa?: number
+          sous_total_fcfa?: number
+          statut?: string
+          statut_paiement?: string
+          total_fcfa?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ventes_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       verrous_stock: {
         Row: {
           modifiable_jusqu_a: string
@@ -1679,6 +2494,7 @@ export type Database = {
           modifie_par: string | null
           variante_id: string
         }
+        ComputedFields: never
         Insert: {
           modifiable_jusqu_a: string
           modifie_at: string
@@ -1721,6 +2537,7 @@ export type Database = {
           ordre: number
           pays: string
         }
+        ComputedFields: never
         Insert: {
           actif?: boolean
           devise: string
@@ -1785,6 +2602,7 @@ export type Database = {
           vendus_30j: number | null
           verrouille: boolean | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "produits_categorie_id_fkey"
@@ -1798,6 +2616,7 @@ export type Database = {
     }
     Functions: {
       ajouter_format: { Args: { p: Json }; Returns: string }
+      ajouter_paiement: { Args: { p_paiement: Json }; Returns: Json }
       ajuster_stock: {
         Args: {
           p_cle_idempotence: string
@@ -1808,8 +2627,8 @@ export type Database = {
         }
         Returns: Json
       }
-      alertes_a_prevenir: { Args: never; Returns: Json }
-      analyse_produits: { Args: never; Returns: Json }
+      alertes_a_prevenir: { Args: Record<PropertyKey, never>; Returns: Json }
+      analyse_produits: { Args: Record<PropertyKey, never>; Returns: Json }
       annoter_cliente: {
         Args: { p_id: string; p_notes: string }
         Returns: undefined
@@ -1822,6 +2641,14 @@ export type Database = {
         Args: { p_id: string; p_motif: string }
         Returns: Json
       }
+      annuler_depense: {
+        Args: { p_cle_idempotence: string; p_id: string; p_motif: string }
+        Returns: Json
+      }
+      annuler_paiement: {
+        Args: { p_cle_idempotence: string; p_id: string; p_motif: string }
+        Returns: Json
+      }
       annuler_rendez_vous: {
         Args: { p_id: string; p_motif: string }
         Returns: Json
@@ -1830,12 +2657,21 @@ export type Database = {
         Args: { p_reference: string; p_telephone: string }
         Returns: Json
       }
+      annuler_vente: {
+        Args: {
+          p_cle_idempotence: string
+          p_id: string
+          p_mode_remboursement?: string
+          p_motif: string
+        }
+        Returns: Json
+      }
       bloquer_creneau: {
         Args: { p_debut: string; p_fin: string; p_motif: string }
         Returns: string
       }
       carte_activite: { Args: { p_au: string; p_du: string }; Returns: Json }
-      carte_publique: { Args: never; Returns: Json }
+      carte_publique: { Args: Record<PropertyKey, never>; Returns: Json }
       cloturer_rendez_vous: {
         Args: { p_id: string; p_issue: string }
         Returns: Json
@@ -1870,6 +2706,15 @@ export type Database = {
         }
         Returns: number
       }
+      definir_cout: {
+        Args: {
+          p_cle_idempotence: string
+          p_cout_fcfa: number
+          p_motif: string
+          p_variante_id: string
+        }
+        Returns: Json
+      }
       demander_alerte_retour_stock: {
         Args: {
           p_consentement: boolean
@@ -1901,6 +2746,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      enregistrer_depense: { Args: { p_depense: Json }; Returns: Json }
       enregistrer_paiement: {
         Args: {
           p_id: string
@@ -1919,6 +2765,7 @@ export type Database = {
         Returns: undefined
       }
       enregistrer_promotion: { Args: { p: Json }; Returns: string }
+      enregistrer_vente: { Args: { p_vente: Json }; Returns: Json }
       entree_stock: {
         Args: {
           p_cle_idempotence: string
@@ -1943,13 +2790,17 @@ export type Database = {
         Returns: undefined
       }
       marquer_rappel_envoye: { Args: { p_id: string }; Returns: undefined }
-      meilleures_ventes: { Args: never; Returns: string[] }
+      meilleures_ventes: { Args: Record<PropertyKey, never>; Returns: string[] }
       mes_notifications: { Args: { p_limite?: number }; Returns: Json }
       message_whatsapp_commande: { Args: { p_id: string }; Returns: string }
       modifier_article: { Args: { p: Json }; Returns: undefined }
-      prestations_tres_demandees: { Args: never; Returns: string[] }
+      obtenir_vente: { Args: { p_id: string }; Returns: Json }
+      prestations_tres_demandees: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       promotions_en_cours: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           fin: string
           libelle: string
@@ -1959,8 +2810,9 @@ export type Database = {
           variante_id: string
         }[]
       }
-      rappels_a_envoyer: { Args: never; Returns: Json }
+      rappels_a_envoyer: { Args: Record<PropertyKey, never>; Returns: Json }
       receptionner: { Args: { p_reception: Json }; Returns: string }
+      recu_vente: { Args: { p_id: string }; Returns: string }
       regler_alertes_stock: {
         Args: {
           p_delai_appro_jours: number
@@ -1970,6 +2822,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      regler_remise_max: { Args: { p_pourcent: number }; Returns: number }
       reprogrammer_rendez_vous: {
         Args: { p_debut: string; p_id: string; p_motif?: string }
         Returns: Json
@@ -1980,6 +2833,7 @@ export type Database = {
         Args: { p_id: string; p_lignes: Json; p_motif: string }
         Returns: Json
       }
+      retourner_vente: { Args: { p_retour: Json }; Returns: Json }
       rouvrir_journee: { Args: { p_date: string }; Returns: undefined }
       signaler_ouverture_whatsapp: {
         Args: { p_reference: string; p_telephone: string }
@@ -1998,11 +2852,12 @@ export type Database = {
         Returns: Json
       }
       tableau_de_bord: { Args: { p_au: string; p_du: string }; Returns: Json }
-      tableau_stock: { Args: never; Returns: Json }
+      tableau_stock: { Args: Record<PropertyKey, never>; Returns: Json }
       traiter_demande_prestation: {
         Args: { p_id: string; p_statut: string }
         Returns: undefined
       }
+      valoriser_reception: { Args: { p_valorisation: Json }; Returns: string }
     }
     Enums: {
       [_ in never]: never
