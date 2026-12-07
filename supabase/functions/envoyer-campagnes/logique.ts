@@ -101,7 +101,8 @@ export function validerCampagne(c: unknown): Campagne | null {
     o['lien'].startsWith('/admin')
   )
     return null
-  if (!['nouveautes', 'offres', 'salon', 'conseils'].includes(String(o['categorie']))) return null
+  if (!['actualites', 'nouveautes', 'offres', 'conseils'].includes(String(o['categorie'])))
+    return null
   const image = o['image_fichier']
   if (
     image !== null &&
@@ -139,6 +140,18 @@ export function construireMessage(
   if (new TextEncoder().encode(json).length > 3000)
     throw new Error('Message trop long pour le push')
   return json
+}
+
+/**
+ * Adresse d'abonnement acceptée : un service push de navigateur (Google, Mozilla, Apple,
+ * Microsoft), en https. Même règle que private.endpoint_push_autorise en base : le serveur ne
+ * contacte jamais une adresse choisie par un tiers.
+ */
+export function endpointAutorise(endpoint: string): boolean {
+  if (endpoint.length > 1000) return false
+  return /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//.test(
+    endpoint,
+  )
 }
 
 /** Code HTTP renvoyé par le service push (null : erreur réseau) → ce qui est noté en base. */

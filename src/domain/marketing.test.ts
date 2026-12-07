@@ -24,7 +24,15 @@ const base: Campagne = {
   envoyee_at: null,
   created_at: '2026-12-07T10:00:00Z',
   audience_actuelle: 3,
-  envois: { destinataires: 0, en_attente: 0, envoye: 0, echec: 0, expire: 0, limite: 0 },
+  envois: {
+    destinataires: 0,
+    en_attente: 0,
+    envoye: 0,
+    echec: 0,
+    expire: 0,
+    limite: 0,
+    revoque: 0,
+  },
 }
 
 describe('saisie de campagne', () => {
@@ -72,7 +80,15 @@ describe('destinataires et bilan', () => {
       ...base,
       statut: 'envoyee',
       audience_actuelle: null,
-      envois: { destinataires: 4, en_attente: 0, envoye: 3, echec: 1, expire: 0, limite: 0 },
+      envois: {
+        destinataires: 4,
+        en_attente: 0,
+        envoye: 3,
+        echec: 1,
+        expire: 0,
+        limite: 0,
+        revoque: 0,
+      },
     }
     expect(destinataires(envoyee)).toEqual({ valeur: 4, nature: 'figes' })
     expect(bilanCampagne(envoyee)).toBe('3 reçue(s) par le service push · 1 échec(s)')

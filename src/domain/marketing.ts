@@ -17,14 +17,22 @@ export const LIBELLE_STATUT_CAMPAGNE: Record<StatutCampagne, string> = {
 }
 
 /** Catégories : la visiteuse choisit celles qu'elle accepte ; elle n'est visée que par elles. */
-export const CATEGORIES_MARKETING = ['nouveautes', 'offres', 'salon', 'conseils'] as const
+export const CATEGORIES_MARKETING = ['actualites', 'nouveautes', 'offres', 'conseils'] as const
 export type CategorieMarketing = (typeof CATEGORIES_MARKETING)[number]
 
 export const LIBELLE_CATEGORIE: Record<CategorieMarketing, string> = {
+  actualites: 'Actualités et annonces',
   nouveautes: 'Nouveautés',
-  offres: 'Offres',
-  salon: 'Salon et rendez-vous',
-  conseils: 'Conseils',
+  offres: 'Promotions et offres',
+  conseils: 'Conseils et informations utiles',
+}
+
+/** Ce que la personne reçoit, dit simplement avant qu'elle choisisse (parcours d'abonnement). */
+export const AIDE_CATEGORIE: Record<CategorieMarketing, string> = {
+  actualites: 'Horaires, fermetures exceptionnelles, événements du salon.',
+  nouveautes: 'Arrivages de perruques, cils et produits.',
+  offres: 'Promotions réelles, jamais inventées.',
+  conseils: 'Entretien, pose, astuces pour garder votre perruque belle.',
 }
 
 export const AUDIENCES = ['abonnees', 'equipe'] as const
@@ -113,6 +121,8 @@ export const schemaCampagne = z.object({
     echec: compteur,
     expire: compteur,
     limite: compteur,
+    /** Consentement retiré entre la préparation et l'envoi : rien n'est parti. */
+    revoque: compteur.default(0),
   }),
 })
 export type Campagne = z.infer<typeof schemaCampagne>
@@ -173,13 +183,14 @@ export function destinataires(c: Campagne): { valeur: number; nature: 'figes' | 
 
 /** Bilan affichable : uniquement des chiffres réels, aucun taux estimé. */
 export function bilanCampagne(c: Campagne): string | null {
-  const { envoye, echec, expire, en_attente, limite, destinataires: total } = c.envois
+  const { envoye, echec, expire, en_attente, limite, revoque, destinataires: total } = c.envois
   if (total === 0) return null
   const parties = [`${String(envoye)} reçue(s) par le service push`]
   if (en_attente > 0) parties.push(`${String(en_attente)} en attente`)
   if (echec > 0) parties.push(`${String(echec)} échec(s)`)
   if (expire > 0) parties.push(`${String(expire)} appareil(s) désabonné(s)`)
   if (limite > 0) parties.push(`${String(limite)} non envoyée(s) : déjà un message dans les 20 h`)
+  if (revoque > 0) parties.push(`${String(revoque)} désabonné(s) avant l’envoi`)
   return parties.join(' · ')
 }
 

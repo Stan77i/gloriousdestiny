@@ -54,7 +54,15 @@ function campagne(n: number, partiel: Partial<Campagne> = {}): Campagne {
     envoyee_at: null,
     created_at: '2026-12-01T09:00:00Z',
     audience_actuelle: 12,
-    envois: { destinataires: 0, en_attente: 0, envoye: 0, echec: 0, expire: 0, limite: 0 },
+    envois: {
+      destinataires: 0,
+      en_attente: 0,
+      envoye: 0,
+      echec: 0,
+      expire: 0,
+      limite: 0,
+      revoque: 0,
+    },
     ...partiel,
   }
 }
@@ -91,7 +99,15 @@ beforeEach(() => {
       statut: 'envoyee',
       envoyee_at: '2026-11-20T10:00:00Z',
       audience_actuelle: null,
-      envois: { destinataires: 5, en_attente: 0, envoye: 3, echec: 1, expire: 1, limite: 0 },
+      envois: {
+        destinataires: 5,
+        en_attente: 0,
+        envoye: 3,
+        echec: 1,
+        expire: 1,
+        limite: 0,
+        revoque: 0,
+      },
     }),
   ])
 })

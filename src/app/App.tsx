@@ -1,11 +1,15 @@
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { BandeauMiseAJour } from '@/components/feedback/BandeauMiseAJour'
+import { ecouterServiceWorker } from '@/features/push/ecoute'
 import { Fournisseurs } from './providers/Fournisseurs'
 import { routes } from './router/routes'
 
 // basename : le site peut être servi dans un sous-dossier (GitHub Pages).
 const routeur = createBrowserRouter(routes, { basename: import.meta.env.BASE_URL })
+
+// Toucher d'une notification alors que l'application est ouverte : elle change de page elle-même.
+ecouterServiceWorker((chemin) => void routeur.navigate(chemin))
 
 export function App() {
   return (

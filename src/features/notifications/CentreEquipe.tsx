@@ -7,6 +7,7 @@ import { Interrupteur } from '@/components/ui/Champs'
 import { Squelette } from '@/components/ui/Chargeur'
 import { Modale } from '@/components/ui/Modale'
 import { aRole, type Role } from '@/domain/roles'
+import { PanneauPushEquipe } from '@/features/push/PanneauPush'
 import { cx } from '@/lib/cx'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { formaterDateHeure } from '@/lib/format/date'
@@ -76,6 +77,9 @@ function Preferences({ role }: { role: Role | null }) {
       {enregistrer.isError && (
         <Alerte ton="danger" titre={versErreurApp(enregistrer.error).message} />
       )}
+      <div className="mt-4">
+        <PanneauPushEquipe />
+      </div>
     </section>
   )
 }

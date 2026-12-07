@@ -11,6 +11,14 @@ const PAGES = `${VERSION}-pages`
 const FICHIERS = `${VERSION}-fichiers`
 const RACINE = new URL('./', self.location).href
 
+// Notifications Web Push (chantier tutoriels & notifications) : fichier séparé, public/sw-push.js.
+// En cas d'échec de chargement, le cache et les mises à jour continuent de fonctionner.
+try {
+  importScripts(`sw-push.js?v=${encodeURIComponent(VERSION)}`)
+} catch {
+  /* notifications indisponibles sur cette version */
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches

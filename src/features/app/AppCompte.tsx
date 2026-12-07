@@ -5,6 +5,7 @@ import { CHEMINS } from '@/app/router/chemins'
 import { lienProduit } from '@/features/catalogue/liens'
 import { useProduits } from '@/features/catalogue/requetes'
 import { lireEtat, type Suivi } from '@/features/notifications/cliente/memoire'
+import { PanneauPush } from '@/features/push/PanneauPush'
 import { ReglagesSite } from '@/features/sons/ReglagesSite'
 import { useTitreDocument } from '@/hooks/useTitreDocument'
 import { classesCta } from './classes'
@@ -117,6 +118,9 @@ export function AppCompte() {
         </p>
       </section>
       <Installer />
+      <div className="mt-5 rounded-[22px] bg-carte p-4 shadow-panneau">
+        <PanneauPush cible="public" />
+      </div>
       <ListeSuivis />
 
       <section className="mt-5">

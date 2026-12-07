@@ -1,4 +1,5 @@
 -- Retour arrière de 20261210090000_marketing_campagnes.sql (tables vides tant que rien n'est envoyé).
+drop function if exists public.moteur_purger_abonnements();
 drop function if exists public.moteur_terminer_campagne(uuid);
 drop function if exists public.moteur_noter_envoi(bigint, integer);
 drop function if exists public.moteur_reserver_envois(uuid, integer);
@@ -15,8 +16,12 @@ drop function if exists public.programmer_campagne(uuid, timestamptz);
 drop function if exists public.enregistrer_campagne(uuid, jsonb);
 drop function if exists private.exiger_marketing();
 drop function if exists private.cibles_marketing(text, text, text[]);
+drop function if exists public.revoquer_abonnement_push(text);
+drop function if exists public.cle_push_publique();
+drop function if exists public.etat_push_public(text);
 drop function if exists public.desabonner_push_public(text);
 drop function if exists public.abonner_push_public(text, text, text, text[], boolean);
+drop function if exists private.endpoint_push_autorise(text);
 drop table if exists public.marketing_moteur;
 drop table if exists public.envois_campagne;
 drop table if exists public.campagnes_marketing;

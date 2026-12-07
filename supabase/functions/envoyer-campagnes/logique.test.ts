@@ -2,6 +2,7 @@ import {
   appelAutorise,
   construireMessage,
   egaliteSure,
+  endpointAutorise,
   lireCodeErreur,
   lireConfig,
   validerCampagne,
@@ -84,5 +85,21 @@ describe('réponse du service push', () => {
   it('lit le code HTTP, null si erreur réseau', () => {
     expect(lireCodeErreur({ statusCode: 410 })).toBe(410)
     expect(lireCodeErreur(new Error('réseau'))).toBeNull()
+  })
+})
+
+describe('endpointAutorise', () => {
+  it('accepte les services push des navigateurs', () => {
+    expect(endpointAutorise('https://fcm.googleapis.com/fcm/send/abc')).toBe(true)
+    expect(endpointAutorise('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true)
+    expect(endpointAutorise('https://web.push.apple.com/QGx')).toBe(true)
+    expect(endpointAutorise('https://wns2-par02p.notify.windows.com/w/?token=x')).toBe(true)
+  })
+  it('refuse toute autre adresse (le serveur ne l’appelle jamais)', () => {
+    expect(endpointAutorise('https://attaque.example/x')).toBe(false)
+    expect(endpointAutorise('https://fcm.googleapis.com.attaque.example/x')).toBe(false)
+    expect(endpointAutorise('http://fcm.googleapis.com/fcm/send/abc')).toBe(false)
+    expect(endpointAutorise('https://169.254.169.254/latest')).toBe(false)
+    expect(endpointAutorise(`https://fcm.googleapis.com/${'a'.repeat(1000)}`)).toBe(false)
   })
 })

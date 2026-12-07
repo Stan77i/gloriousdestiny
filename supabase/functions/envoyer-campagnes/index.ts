@@ -18,6 +18,7 @@ import webpush from 'npm:web-push@3.6.7'
 import {
   appelAutorise,
   construireMessage,
+  endpointAutorise,
   LIMITES,
   lireCodeErreur,
   lireConfig,
@@ -48,6 +49,23 @@ async function rpc<T>(config: Config, nom: string, args: Record<string, unknown>
   if (!r.ok) throw new Error(`${nom} : HTTP ${String(r.status)}`)
   const texte = await r.text()
   return (texte === '' ? null : JSON.parse(texte)) as T
+}
+
+/** Un envoi : code HTTP du service push (null : erreur réseau). */
+async function envoyerUn(e: Envoi, charge: string, campagne: string): Promise<number | null> {
+  // Adresse hors des services push : jamais appelée, abonnement révoqué (comme un 410).
+  if (!endpointAutorise(e.endpoint)) return 410
+  try {
+    const r = await webpush.sendNotification(
+      { endpoint: e.endpoint, keys: { p256dh: e.p256dh, auth: e.auth } },
+      charge,
+      // topic : le service push remplace un message de la même campagne encore en attente.
+      { TTL: LIMITES.ttlSecondes, urgency: 'normal', topic: campagne.replace(/-/g, '') },
+    )
+    return r.statusCode
+  } catch (erreur) {
+    return lireCodeErreur(erreur)
+  }
 }
 
 async function envoyerCampagne(
@@ -82,17 +100,7 @@ async function envoyerCampagne(
     for (let i = 0; i < lot.length; i += LIMITES.parallele) {
       await Promise.all(
         lot.slice(i, i + LIMITES.parallele).map(async (e) => {
-          let code: number | null
-          try {
-            const r = await webpush.sendNotification(
-              { endpoint: e.endpoint, keys: { p256dh: e.p256dh, auth: e.auth } },
-              charge,
-              { TTL: LIMITES.ttlSecondes, urgency: 'normal', topic: id.replace(/-/g, '') },
-            )
-            code = r.statusCode
-          } catch (erreur) {
-            code = lireCodeErreur(erreur)
-          }
+          const code = await envoyerUn(e, charge, id)
           const statut = await rpc<string | null>(config, 'moteur_noter_envoi', {
             p_envoi_id: e.envoi_id,
             p_code: code,
@@ -111,8 +119,9 @@ async function envoyerCampagne(
 Deno.serve(async (requete) => {
   const lu = lireConfig((nom) => Deno.env.get(nom))
   if (!lu.ok) {
+    // Les noms manquants vont dans le journal du serveur, jamais dans la réponse publique.
     console.error('Configuration incomplète :', lu.manquants.join(', '))
-    return reponse(500, { erreur: 'configuration incomplète', manquants: lu.manquants })
+    return reponse(503, { erreur: 'service non configuré' })
   }
   const config = lu.config
   if (!appelAutorise(requete.method, requete.headers.get('x-gd-secret'), config.secretAppel)) {
@@ -124,8 +133,10 @@ Deno.serve(async (requete) => {
       p_envoi_actif: config.envoiActif,
       p_vapid_publique: config.vapidPublique,
     })
+    // Abonnements révoqués depuis 30 jours : supprimés ou effacés (voir la migration).
+    const purge = await rpc<unknown>(config, 'moteur_purger_abonnements', {})
     if (!config.envoiActif) {
-      return reponse(200, { envoi_actif: false, message: 'Passage noté ; envoi désactivé.' })
+      return reponse(200, { envoi_actif: false, purge, message: 'Passage noté ; envoi désactivé.' })
     }
     webpush.setVapidDetails(config.vapidSujet, config.vapidPublique, config.vapidPrivee)
 
@@ -137,7 +148,7 @@ Deno.serve(async (requete) => {
       if (budget.reste <= 0 || Date.now() - debut >= LIMITES.dureeMaxMs) break
       bilans.push(await envoyerCampagne(config, id, debut, budget))
     }
-    return reponse(200, { envoi_actif: true, campagnes: bilans })
+    return reponse(200, { envoi_actif: true, purge, campagnes: bilans })
   } catch (erreur) {
     console.error('Passage interrompu :', erreur instanceof Error ? erreur.message : 'erreur')
     // Les envois réservés non notés seront repris au prochain passage (après 10 minutes).
