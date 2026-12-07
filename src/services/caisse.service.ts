@@ -57,6 +57,49 @@ export async function catalogueCaisse(): Promise<ArticleCaisse[]> {
   return lireArticlesCaisse(data)
 }
 
+// ---------------------------------------------------------------------------
+// Cliente de la vente : lecture légère (nom et téléphone seulement, quelques résultats).
+// ---------------------------------------------------------------------------
+export const CLIENTES_CAISSE_MAX = 8
+
+export type ClienteCaisse = { id: string; nom: string; telephone: string | null }
+
+const schemaClienteCaisse = z.object({
+  id: z.uuid(),
+  nom: z.string(),
+  telephone: z.string().nullable(),
+})
+
+/** Texte de recherche sans les caractères qui ont un sens dans un filtre PostgREST. */
+export function termeRechercheCliente(texte: string): string {
+  return texte
+    .replace(/[,()*%\\:"']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60)
+}
+
+/** Clientes dont le nom ou le téléphone contient le texte (2 caractères au moins). */
+export async function chercherClientesCaisse(texte: string): Promise<ClienteCaisse[]> {
+  const terme = termeRechercheCliente(texte)
+  if (terme.length < 2) return []
+  const chiffres = terme.replace(/\D/g, '')
+  const conditions = [`nom.ilike.%${terme}%`]
+  if (chiffres.length >= 2) conditions.push(`telephone.ilike.%${chiffres}%`)
+  const { data, error } = await supabase()
+    .from('clientes')
+    .select('id, nom, telephone')
+    .is('fusionnee_dans', null)
+    .or(conditions.join(','))
+    .order('nom')
+    .limit(CLIENTES_CAISSE_MAX)
+  if (error) throw versErreurApp(error)
+  return (data as unknown[]).flatMap((brut) => {
+    const lu = schemaClienteCaisse.safeParse(brut)
+    return lu.success ? [lu.data] : []
+  })
+}
+
 /** Remise maximale sans autorisation, en % (paramètre remise_max_pourcent, 20 par défaut). */
 export const PLAFOND_REMISE_DEFAUT = 20
 

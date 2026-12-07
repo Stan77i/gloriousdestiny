@@ -1302,3 +1302,39 @@ html[data-app] body::before {
   backdrop-filter: blur(12px);
   pointer-events: none;
 }
+
+/* Impression d'un reçu de vente : seul le reçu est gardé, en noir sur blanc. */
+@media print {
+  body:has(.recu-imprimable) * {
+    visibility: hidden;
+  }
+  body:has(.recu-imprimable) .recu-imprimable,
+  body:has(.recu-imprimable) .recu-imprimable * {
+    visibility: visible;
+  }
+  body:has(.recu-imprimable) .recu-imprimable {
+    position: absolute;
+    inset: 0 0 auto;
+    margin: 0 auto;
+    max-width: 80mm;
+    background: #fff;
+    color: #000;
+    box-shadow: none;
+  }
+  body:has(.recu-imprimable) .recu-imprimable * {
+    color: #000;
+  }
+  /* Reçu ouvert dans une modale (après une vente) : la modale couvre la page imprimée. */
+  body:has(.recu-imprimable) dialog[open]:has(.recu-imprimable) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    transform: none;
+    overflow: visible;
+    animation: none;
+  }
+}

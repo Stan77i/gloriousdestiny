@@ -69,7 +69,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
               onClick={() => {
                 retirer(n.id)
               }}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-encre-3 transition-colors hover:bg-carte-3 hover:text-encre [&_svg]:size-4"
+              className="-my-1.5 -mr-1.5 grid size-11 shrink-0 place-items-center rounded-full text-encre-3 transition-colors hover:bg-carte-3 hover:text-encre [&_svg]:size-4"
               aria-label="Fermer la notification"
             >
               <X />

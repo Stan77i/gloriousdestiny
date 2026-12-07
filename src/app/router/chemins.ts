@@ -21,6 +21,9 @@ export const CHEMINS = {
   compte: '/compte',
   suivi: '/suivi',
   admin: '/admin',
+  adminVendre: '/admin/vendre',
+  adminVentes: '/admin/ventes',
+  adminVente: (id: string) => `/admin/ventes/${id}`,
   systemeDesign: '/systeme-design',
   adminSystemeDesign: '/admin/systeme-design',
 } as const

@@ -227,6 +227,20 @@ export async function obtenirVente(id: string): Promise<Vente> {
   return lireVente(data)
 }
 
+/**
+ * Vente déjà enregistrée avec cette clé d'idempotence, ou null. Simple lecture (règle d'accès
+ * ventes.voir) : après une réponse perdue, on vérifie avant de renvoyer quoi que ce soit.
+ */
+export async function venteParCle(cle: string): Promise<Vente | null> {
+  const { data, error } = await supabase()
+    .from('ventes')
+    .select('id')
+    .eq('cle_idempotence', cle)
+    .maybeSingle()
+  if (error) throw versErreurApp(error)
+  return data ? obtenirVente(data.id) : null
+}
+
 /** Texte du reçu, prêt à copier ou à envoyer sur WhatsApp (rédigé par la base). */
 export async function recuVente(id: string): Promise<string> {
   const { data, error } = await supabase().rpc('recu_vente', { p_id: id })

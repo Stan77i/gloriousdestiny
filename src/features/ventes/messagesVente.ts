@@ -18,5 +18,16 @@ export function messageRefusVente(erreur: ErreurApp): string {
   if (erreur.code === 'article_en_inventaire') {
     return "Un article de la vente n'est pas encore compté par l'inventaire d'ouverture. Comptez-le dans l'écran Inventaire d'ouverture, puis recommencez la vente."
   }
+  if (erreur.code === 'validation' && erreur.detail?.startsWith('VALIDATION: mode_paiement')) {
+    return 'Un mode de paiement choisi n’est plus accepté. Choisissez un autre mode, puis confirmez.'
+  }
   return erreur.message
+}
+
+/**
+ * Réponse perdue (coupure, délai dépassé, erreur inattendue du serveur) : la vente a peut-être
+ * été enregistrée. Tout autre refus vient de la base, qui annule alors toute la vente.
+ */
+export function resultatIncertain(erreur: ErreurApp): boolean {
+  return erreur.code === 'reseau' || erreur.code === 'inconnue'
 }

@@ -23,6 +23,15 @@ export function cleVenteEnCours(): string {
   }
 }
 
+/** Clé de la vente en cours, sans en créer : null si aucune vente n'a encore été envoyée. */
+export function cleVenteExistante(): string | null {
+  try {
+    return sessionStorage.getItem(CLE_SESSION) ?? memoire
+  } catch {
+    return memoire
+  }
+}
+
 /** Après une vente réussie, ou « Nouvelle vente » : la prochaine vente aura sa propre clé. */
 export function oublierCleVente(): void {
   memoire = null
