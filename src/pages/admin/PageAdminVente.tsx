@@ -4,18 +4,22 @@ import { CHEMINS } from '@/app/router/chemins'
 import { classesBouton } from '@/components/ui/classesBouton'
 import { Squelette } from '@/components/ui/Chargeur'
 import { EtatErreur, EtatVide } from '@/components/ui/Etats'
+import { useAuth } from '@/features/auth/useAuth'
+import { GestionVente } from '@/features/ventes/GestionVente'
 import { ActionsRecu, RecuVente } from '@/features/ventes/RecuVente'
 import { useVente } from '@/features/ventes/requetes'
 import { useTitreDocument } from '@/hooks/useTitreDocument'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 
 /**
- * Détail d'une vente : son reçu, tel que la base le renvoie (obtenir_vente).
- * Les actions de suivi (encaisser le reste, annuler, retour) arrivent à l'étape 5.
+ * Détail d'une vente : son reçu, tel que la base le renvoie (obtenir_vente), et son suivi
+ * (encaisser le reste, retour, annulation, paiements) selon le rôle.
  */
 export function PageAdminVente() {
   const { id = '' } = useParams()
   const vente = useVente(id)
+  const auth = useAuth()
+  const role = auth.statut === 'connecte' ? (auth.profil?.role ?? null) : null
   useTitreDocument(vente.data ? `Vente ${vente.data.reference}` : 'Vente')
 
   return (
@@ -49,9 +53,12 @@ export function PageAdminVente() {
           />
         )
       ) : (
-        <div className="flex max-w-md flex-col gap-4">
-          <RecuVente vente={vente.data} />
-          <ActionsRecu vente={vente.data} />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:items-start">
+          <div className="flex flex-col gap-4">
+            <RecuVente vente={vente.data} />
+            <ActionsRecu vente={vente.data} />
+          </div>
+          <GestionVente vente={vente.data} role={role} />
         </div>
       )}
     </section>

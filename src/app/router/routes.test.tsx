@@ -154,6 +154,7 @@ vi.mock('@/services/rendezvous.service', async (original) => ({
 }))
 vi.mock('@/services/ventes.service', () => ({
   obtenirVente: () => Promise.reject(new Error('hors test')),
+  listerVentes: () => Promise.resolve({ ventes: [], total: 0, parPage: 50 }),
 }))
 vi.mock('@/services/stock.service', async (original) => ({
   ...(await original<typeof ServiceStock>()),
