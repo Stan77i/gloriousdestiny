@@ -21,6 +21,8 @@ import { Signature } from '@/components/marque/Signature'
 import { BoutonIcone } from '@/components/ui/Bouton'
 import { Modale } from '@/components/ui/Modale'
 import { aRole, LIBELLES_ROLES, type Role } from '@/domain/roles'
+import { BoutonVisite } from '@/features/aide/BoutonVisite'
+import { VISITE_ADMIN } from '@/features/aide/visites/visiteAdmin'
 import { useAuth } from '@/features/auth/useAuth'
 import { useCompteurs } from '@/features/commandes-admin/requetes'
 import { CentreEquipe } from '@/features/notifications/CentreEquipe'
@@ -334,6 +336,7 @@ export function LayoutAdmin() {
             </p>
             <div className="ml-auto flex items-center gap-2">
               {role !== null && <CentreEquipe role={role} />}
+              {profil && <BoutonVisite visite={VISITE_ADMIN} role={role} userId={profil.id} />}
               <SelecteurTheme />
               {profil && (
                 <span className="flex items-center gap-2.5 rounded-full bg-carte py-1 pr-4 pl-1 shadow-panneau lg:hidden">
