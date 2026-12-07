@@ -1,5 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ClipboardCheck, LockOpen, PackageCheck, Search } from 'lucide-react'
+import {
+  ArrowLeft,
+  CircleCheck,
+  ClipboardCheck,
+  CircleHelp,
+  LockOpen,
+  PackageCheck,
+  Search,
+} from 'lucide-react'
 import { Link } from 'react-router'
 import { useNotifications } from '@/components/feedback/notifications/useNotifications'
 import { Alerte } from '@/components/ui/Alerte'
@@ -25,6 +33,7 @@ import {
   useSaisirInventaire,
 } from '@/features/stock-admin/inventaireOuverture'
 import { useTitreDocument } from '@/hooks/useTitreDocument'
+import { cx } from '@/lib/cx'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { formaterDateHeure } from '@/lib/format/date'
 import { formaterFcfa } from '@/lib/format/montant'
@@ -195,7 +204,22 @@ function Preparation({ etat }: { etat: EtatInventaire }) {
 // Pendant la séance : une ligne par article
 // ---------------------------------------------------------------------------
 
-function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean }) {
+/** Nom du format affiché sous le produit (« Format unique » quand il n'y en a qu'un). */
+const nomFormat = (l: { libelle: string }) =>
+  l.libelle && l.libelle !== 'Format standard' ? l.libelle : 'Format unique'
+
+function LigneArticle({
+  ligne,
+  ferme,
+  recente,
+  onEnregistre,
+}: {
+  ligne: LigneInventaire
+  ferme: boolean
+  /** Envoyée pendant cette visite : la ligne reste affichée, avec sa confirmation une fois comptée. */
+  recente: boolean
+  onEnregistre: (varianteId: string) => void
+}) {
   const { notifier } = useNotifications()
   const saisir = useSaisirInventaire()
   const cleDe = useCleParSaisie()
@@ -224,6 +248,9 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
     const q = lireQuantite(quantite)
     const c = lireCout(cout)
     if (Object.keys(erreurs).length > 0 || q === null || c === null) return
+    // Retenue dès l'envoi : la liste relue après l'enregistrement ne la fait pas disparaître
+    // avant que la confirmation s'affiche.
+    onEnregistre(ligne.varianteId)
     saisir.mutate(
       {
         varianteId: ligne.varianteId,
@@ -247,12 +274,18 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-panneau bg-carte p-4 shadow-panneau sm:p-5">
+    <li
+      className={cx(
+        'flex flex-col gap-3 py-4 first:pt-0 last:pb-0',
+        recente && ligne.inventorie && !ouvert && 'rounded-[16px]',
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-encre">{ligne.produit}</p>
-          <p className="text-[13px] text-encre-3">
-            {ligne.libelle} · <span className="chiffres">{ligne.sku}</span>
+          <p className="text-[15px] font-semibold text-encre">{nomFormat(ligne)}</p>
+          <p className="text-[12px] text-encre-3">
+            <span className="sr-only">{ligne.produit} · </span>
+            <span className="chiffres">{ligne.sku}</span>
             {!ligne.publie && ' · non publié'}
           </p>
         </div>
@@ -261,35 +294,58 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
         </Badge>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-4">
-        <div>
-          <dt className="text-encre-3">Ancien stock provisoire</dt>
-          <dd className="text-encre-2">
-            <span className="chiffres line-through decoration-encre-3">
-              {ligne.stockProvisoire}
-            </span>{' '}
-            <span className="text-encre-3">(non fiable)</span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-encre-3">Quantité comptée</dt>
-          <dd className="chiffres font-semibold text-encre">{ligne.quantiteComptee ?? '—'}</dd>
-        </div>
-        <div>
-          <dt className="text-encre-3">Coût d’achat unitaire</dt>
-          <dd className="text-encre-2">
-            {ligne.coutUnitaire !== null ? formaterFcfa(ligne.coutUnitaire) : 'Coût inconnu'}
-          </dd>
-        </div>
-        {ligne.reserve > 0 && (
+      {recente && ligne.inventorie && !ouvert && (
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-[12px] bg-succes/10 px-3 py-2 text-[13px] font-medium text-encre [&_svg]:size-4 [&_svg]:text-succes"
+        >
+          <CircleCheck aria-hidden="true" />
+          Enregistré : {ligne.quantiteComptee} unité{(ligne.quantiteComptee ?? 0) > 1 ? 's' : ''}.
+          {(ligne.quantiteComptee ?? 0) > 0 ? ' De nouveau commandable sur le site.' : ''}
+        </p>
+      )}
+
+      {ouvert && !ligne.inventorie ? (
+        // Premier comptage : seul l'ancien chiffre est utile, le reste se saisit juste dessous.
+        <p className="text-[13px] text-encre-3">
+          <span>Ancien stock provisoire</span> :{' '}
+          <span className="chiffres text-encre-2 line-through decoration-encre-3">
+            {ligne.stockProvisoire}
+          </span>{' '}
+          (non fiable, ne pas recopier)
+          {ligne.reserve > 0 && ` · ${String(ligne.reserve)} réservé(s)`}
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-4">
           <div>
-            <dt className="text-encre-3">Réservé / disponible</dt>
-            <dd className="chiffres text-encre-2">
-              {ligne.reserve} / {ligne.disponible}
+            <dt className="text-encre-3">Ancien stock provisoire</dt>
+            <dd className="text-encre-2">
+              <span className="chiffres line-through decoration-encre-3">
+                {ligne.stockProvisoire}
+              </span>{' '}
+              <span className="text-encre-3">(non fiable)</span>
             </dd>
           </div>
-        )}
-      </dl>
+          <div>
+            <dt className="text-encre-3">Quantité comptée</dt>
+            <dd className="chiffres font-semibold text-encre">{ligne.quantiteComptee ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-encre-3">Coût d’achat unitaire</dt>
+            <dd className="text-encre-2">
+              {ligne.coutUnitaire !== null ? formaterFcfa(ligne.coutUnitaire) : 'Coût inconnu'}
+            </dd>
+          </div>
+          {ligne.reserve > 0 && (
+            <div>
+              <dt className="text-encre-3">Réservé / disponible</dt>
+              <dd className="chiffres text-encre-2">
+                {ligne.reserve} / {ligne.disponible}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
 
       {ligne.inventorie && ligne.compteLe && !ouvert && (
         <p className="text-[12px] text-encre-3">
@@ -302,7 +358,8 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
       {ouvert && (
         <form
           noValidate
-          className="flex flex-col gap-3 sm:flex-row sm:items-start"
+          aria-label={`Comptage de ${nomArticle(ligne)}`}
+          className="grid grid-cols-2 items-start gap-3 rounded-[16px] bg-carte-2 p-3 sm:flex sm:flex-row sm:p-4"
           onSubmit={(e) => {
             e.preventDefault()
             enregistrer()
@@ -311,15 +368,18 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
           <Champ
             libelle="Quantité comptée"
             obligatoire
-            className="sm:w-44"
+            className="sm:w-52"
             erreur={tente ? erreurs.quantite : undefined}
+            aide="Unités en rayon. 0 si aucune."
           >
             {(a) => (
               <Saisie
                 {...a}
                 inputMode="numeric"
+                enterKeyHint="done"
                 autoComplete="off"
-                placeholder="0 si aucun"
+                placeholder="Ex. 12"
+                className="chiffres text-[17px] font-semibold"
                 value={quantite}
                 onChange={(e) => {
                   setQuantite(e.target.value)
@@ -331,7 +391,7 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
             libelle="Coût d’achat unitaire (FCFA)"
             className="sm:w-56"
             erreur={tente ? erreurs.cout : undefined}
-            aide="Facultatif. Vide : coût inconnu. Jamais le prix de vente."
+            aide="Facultatif. Jamais le prix de vente."
           >
             {(a) => (
               <Saisie
@@ -346,8 +406,13 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
               />
             )}
           </Champ>
-          <div className="flex gap-2 sm:pt-[26px]">
-            <Bouton type="submit" enCours={saisir.isPending}>
+          <div className="col-span-2 flex gap-2 sm:pt-[26px]">
+            <Bouton
+              type="submit"
+              enCours={saisir.isPending}
+              icone={<CircleCheck />}
+              className="flex-1 sm:flex-none"
+            >
               Enregistrer
             </Bouton>
             {edition && (
@@ -389,6 +454,90 @@ function LigneArticle({ ligne, ferme }: { ligne: LigneInventaire; ferme: boolean
   )
 }
 
+/** Un produit et ses formats : le nom une fois, chaque format sur sa ligne. */
+function GroupeProduit({
+  produit,
+  lignes,
+  toutes,
+  ferme,
+  recentes,
+  onEnregistre,
+}: {
+  produit: string
+  lignes: LigneInventaire[]
+  toutes: LigneInventaire[]
+  ferme: boolean
+  recentes: Set<string>
+  onEnregistre: (varianteId: string) => void
+}) {
+  const faits = toutes.filter((l) => l.inventorie).length
+  const complet = faits === toutes.length
+  return (
+    <li className="rounded-panneau bg-carte p-4 shadow-panneau sm:p-5">
+      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-filet pb-3">
+        <h2 className="text-[17px] font-semibold text-encre">{produit}</h2>
+        <p className={cx('text-[13px] font-medium', complet ? 'text-succes' : 'text-encre-3')}>
+          {toutes.length > 1
+            ? `${String(faits)} sur ${String(toutes.length)} formats comptés`
+            : complet
+              ? 'Compté'
+              : 'À compter'}
+        </p>
+      </header>
+      <ul className="flex flex-col divide-y divide-filet">
+        {lignes.map((l) => (
+          <LigneArticle
+            key={l.varianteId}
+            ligne={l}
+            ferme={ferme}
+            recente={recentes.has(l.varianteId)}
+            onEnregistre={onEnregistre}
+          />
+        ))}
+      </ul>
+    </li>
+  )
+}
+
+/** Mode d'emploi, ouvert tant que rien n'est compté. */
+function Guide({ ouvert }: { ouvert: boolean }) {
+  return (
+    <details
+      open={ouvert}
+      className="group rounded-panneau border border-filet bg-carte/60 px-4 py-3 sm:px-5"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-encre [&_svg]:size-[18px] [&_svg]:text-or-texte [&::-webkit-details-marker]:hidden">
+        <CircleHelp aria-hidden="true" />
+        Comment saisir un comptage
+        <span className="ml-auto text-[13px] font-normal text-encre-3 group-open:hidden">
+          Afficher
+        </span>
+        <span className="ml-auto hidden text-[13px] font-normal text-encre-3 group-open:inline">
+          Masquer
+        </span>
+      </summary>
+      <ol className="mt-2 mb-1 flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed text-encre-2">
+        <li>Trouvez le produit dans la liste, ou tapez son nom dans la recherche.</li>
+        <li>
+          Chaque format (taille, contenance…) a sa propre ligne : comptez les unités de ce format.
+        </li>
+        <li>
+          Tapez le nombre dans <strong className="text-encre">Quantité comptée</strong> (0 s’il n’y
+          en a pas), puis touchez <strong className="text-encre">Enregistrer</strong>.
+        </li>
+        <li>
+          Une coche verte confirme l’enregistrement. Le compteur en haut avance ; les articles
+          comptés se retrouvent dans l’onglet « Inventoriés ».
+        </li>
+        <li>
+          Quand tout est compté, touchez{' '}
+          <strong className="text-encre">Clôturer l’inventaire</strong> en bas de la page.
+        </li>
+      </ol>
+    </details>
+  )
+}
+
 type Filtre = 'tous' | 'a_inventorier' | 'inventories'
 
 function Seance({ etat }: { etat: EtatInventaire }) {
@@ -401,17 +550,27 @@ function Seance({ etat }: { etat: EtatInventaire }) {
   const [filtre, setFiltre] = useState<Filtre>('a_inventorier')
   const [recherche, setRecherche] = useState('')
   const [erreur, setErreur] = useState<string | null>(null)
+  // Comptés pendant cette visite : ils restent sous les yeux (avec leur coche) jusqu'au
+  // prochain changement de filtre, au lieu de disparaître de « À inventorier ».
+  const [recentes, setRecentes] = useState<Set<string>>(() => new Set())
   const p = progression(etat.lignes)
   const ferme = etat.etat === 'cloture'
 
-  const visibles = useMemo(() => {
+  const groupes = useMemo(() => {
     const r = recherche.trim().toLowerCase()
-    return etat.lignes.filter(
-      (l) =>
-        (filtre === 'tous' || (filtre === 'a_inventorier' ? !l.inventorie : l.inventorie)) &&
-        (!r || `${l.produit} ${l.libelle} ${l.sku}`.toLowerCase().includes(r)),
-    )
-  }, [etat.lignes, filtre, recherche])
+    const parProduit = new Map<string, { toutes: LigneInventaire[]; visibles: LigneInventaire[] }>()
+    for (const l of etat.lignes) {
+      const g = parProduit.get(l.produit) ?? { toutes: [], visibles: [] }
+      g.toutes.push(l)
+      const garde =
+        filtre === 'tous' ||
+        (filtre === 'a_inventorier' ? !l.inventorie || recentes.has(l.varianteId) : l.inventorie)
+      if (garde && (!r || `${l.produit} ${l.libelle} ${l.sku}`.toLowerCase().includes(r)))
+        g.visibles.push(l)
+      parProduit.set(l.produit, g)
+    }
+    return [...parProduit].filter(([, g]) => g.visibles.length > 0)
+  }, [etat.lignes, filtre, recherche, recentes])
 
   const sansCout = etat.lignes.filter((l) => l.inventorie && !l.coutConnu).length
 
@@ -484,12 +643,15 @@ function Seance({ etat }: { etat: EtatInventaire }) {
         )
       )}
 
+      {!ferme && <Guide ouvert={p.faits === 0} />}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <NavPilules
           libelle="Filtrer les articles"
           actif={filtre}
           onChoisir={(id) => {
             setFiltre(id as Filtre)
+            setRecentes(new Set())
           }}
           elements={[
             { id: 'a_inventorier', libelle: 'À inventorier', compteur: p.restant },
@@ -515,7 +677,7 @@ function Seance({ etat }: { etat: EtatInventaire }) {
         </label>
       </div>
 
-      {visibles.length === 0 ? (
+      {groupes.length === 0 ? (
         <EtatVide
           titre={filtre === 'a_inventorier' && !recherche ? 'Tout est compté' : 'Aucun article'}
         >
@@ -525,8 +687,18 @@ function Seance({ etat }: { etat: EtatInventaire }) {
         </EtatVide>
       ) : (
         <ul className="flex flex-col gap-3">
-          {visibles.map((l) => (
-            <LigneArticle key={l.varianteId} ligne={l} ferme={ferme} />
+          {groupes.map(([produit, g]) => (
+            <GroupeProduit
+              key={produit}
+              produit={produit}
+              lignes={g.visibles}
+              toutes={g.toutes}
+              ferme={ferme}
+              recentes={recentes}
+              onEnregistre={(id) => {
+                setRecentes((avant) => new Set(avant).add(id))
+              }}
+            />
           ))}
         </ul>
       )}

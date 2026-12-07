@@ -123,7 +123,8 @@ describe('saisie', () => {
     expect(await screen.findByText('1/2')).toBeInTheDocument()
     expect(screen.getByText('Perruque 1')).toBeInTheDocument()
     expect(screen.getByText('Ancien stock provisoire')).toBeInTheDocument()
-    expect(screen.getAllByText('Coût inconnu').length).toBeGreaterThan(0)
+    // Coût jamais déduit : le champ reste vide, « Coût inconnu ».
+    expect(screen.getByPlaceholderText('Coût inconnu')).toHaveValue('')
     // Aucune quantité proposée : jamais le stock provisoire.
     expect(screen.getByLabelText(/Quantité comptée/)).toHaveValue('')
   })
@@ -140,6 +141,36 @@ describe('saisie', () => {
     const appel = service.saisirInventaire.mock.calls[0]?.[0]
     expect(appel?.quantite).toBe(0)
     expect(appel?.coutUnitaire).toBeUndefined()
+  })
+
+  it('regroupe les formats sous leur produit et garde la ligne comptée avec sa confirmation', async () => {
+    const lignes = [
+      ligne(1, { produit: 'Braid Gel', libelle: '250 ml' }),
+      ligne(3, { produit: 'Braid Gel', libelle: '500 ml' }),
+    ]
+    service.chargerInventaire.mockResolvedValueOnce(etat({ lignes })).mockResolvedValue(
+      etat({
+        lignes: [
+          { ...lignes[0]!, quantiteComptee: 12, inventorie: true, physique: 12 },
+          lignes[1]!,
+        ],
+      }),
+    )
+    service.saisirInventaire.mockResolvedValue(
+      ligne(1, { produit: 'Braid Gel', libelle: '250 ml', quantiteComptee: 12, inventorie: true }),
+    )
+    afficher()
+    // Le produit une fois, ses deux formats dessous.
+    expect(await screen.findByRole('heading', { name: 'Braid Gel' })).toBeInTheDocument()
+    expect(screen.getByText('0 sur 2 formats comptés')).toBeInTheDocument()
+    const formulaire = screen.getByRole('form', { name: 'Comptage de Braid Gel · 250 ml' })
+    fireEvent.change(within(formulaire).getByLabelText(/Quantité comptée/), {
+      target: { value: '12' },
+    })
+    fireEvent.click(within(formulaire).getByRole('button', { name: 'Enregistrer' }))
+    // Toujours affichée dans « À inventorier », avec la confirmation.
+    expect(await screen.findByText(/Enregistré : 12 unités/)).toBeInTheDocument()
+    expect(await screen.findByText('1 sur 2 formats comptés')).toBeInTheDocument()
   })
 
   it('réutilise la même clé pour un double envoi identique', async () => {

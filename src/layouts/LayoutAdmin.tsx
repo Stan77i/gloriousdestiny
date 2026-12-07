@@ -36,6 +36,10 @@ type Module = {
   libelle: string
   court?: string
   icone: ReactNode
+  /** Ce qu'on y fait, en une ligne (menu « Plus » du téléphone). */
+  aide?: string
+  /** Ordre dans la barre d'onglets du téléphone (plus petit = plus visible). */
+  priorite: number
   fin: boolean
   /** null = tout le personnel ; [] = administration et propriétaire seulement. */
   roles: Role[] | null
@@ -47,11 +51,21 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
   {
     titre: 'Boutique',
     modules: [
-      { vers: CHEMINS.admin, libelle: 'Aperçu', icone: <LayoutGrid />, fin: true, roles: null },
+      {
+        vers: CHEMINS.admin,
+        libelle: 'Aperçu',
+        icone: <LayoutGrid />,
+        aide: 'Accès rapides et chiffres du jour',
+        priorite: 0,
+        fin: true,
+        roles: null,
+      },
       {
         vers: '/admin/commandes',
         libelle: 'Commandes',
         icone: <Inbox />,
+        aide: 'Confirmer, expédier, encaisser',
+        priorite: 2,
         fin: false,
         roles: ['ventes', 'logistique'],
         compteur: 'commandes',
@@ -61,6 +75,8 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Rendez-vous',
         court: 'Agenda',
         icone: <CalendarDays />,
+        aide: 'Demandes et rendez-vous du salon',
+        priorite: 3,
         fin: false,
         roles: ['ventes'],
         compteur: 'rdv',
@@ -69,6 +85,8 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         vers: '/admin/clientes',
         libelle: 'Clientes',
         icone: <Users />,
+        aide: 'Fiches et historique des clientes',
+        priorite: 4,
         fin: false,
         roles: ['ventes'],
       },
@@ -77,16 +95,42 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
   {
     titre: 'Pilotage',
     modules: [
-      { vers: '/admin/stock', libelle: 'Stock', icone: <Boxes />, fin: false, roles: ['stock'] },
+      {
+        vers: '/admin/stock',
+        libelle: 'Stock',
+        icone: <Boxes />,
+        aide: 'Produits, quantités, inventaire, réceptions',
+        priorite: 1,
+        fin: false,
+        roles: ['stock'],
+      },
       {
         vers: '/admin/analyse',
         libelle: 'Analyse',
         icone: <ChartLine />,
+        aide: 'Ventes, marges et tendances',
+        priorite: 5,
         fin: false,
         roles: ['ventes', 'stock'],
       },
-      { vers: '/admin/catalogue', libelle: 'Catalogue', icone: <Tags />, fin: false, roles: [] },
-      { vers: '/admin/contenus', libelle: 'Contenus', icone: <Images />, fin: false, roles: [] },
+      {
+        vers: '/admin/catalogue',
+        libelle: 'Catalogue',
+        icone: <Tags />,
+        aide: 'Prix, visibilité sur le site, prestations, horaires',
+        priorite: 6,
+        fin: false,
+        roles: [],
+      },
+      {
+        vers: '/admin/contenus',
+        libelle: 'Contenus',
+        icone: <Images />,
+        aide: 'Photos et vidéos publiées sur le site',
+        priorite: 7,
+        fin: false,
+        roles: [],
+      },
     ],
   },
 ]
@@ -95,6 +139,8 @@ const SYSTEME: Module = {
   vers: CHEMINS.adminSystemeDesign,
   libelle: 'Système de design',
   icone: <Palette />,
+  aide: 'Couleurs et composants de l’application',
+  priorite: 99,
   fin: false,
   roles: null,
 }
@@ -128,7 +174,16 @@ function Pastille({ valeur, actif }: { valeur: number; actif: boolean }) {
   )
 }
 
-function LienModule({ m, onClick }: { m: Module; onClick?: () => void }) {
+function LienModule({
+  m,
+  onClick,
+  detaille = false,
+}: {
+  m: Module
+  onClick?: () => void
+  /** Avec la ligne d'aide sous le nom (menu « Plus » du téléphone). */
+  detaille?: boolean
+}) {
   return (
     <NavLink
       to={m.vers}
@@ -137,6 +192,7 @@ function LienModule({ m, onClick }: { m: Module; onClick?: () => void }) {
       className={({ isActive }) =>
         cx(
           'flex min-h-11 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium no-underline transition-colors duration-200 [&>svg]:size-[18px] [&>svg]:shrink-0',
+          detaille && 'min-h-14 py-2',
           isActive ? 'bg-encre text-fond' : 'text-encre-2 hover:bg-carte-2 hover:text-encre',
         )
       }
@@ -144,7 +200,21 @@ function LienModule({ m, onClick }: { m: Module; onClick?: () => void }) {
       {({ isActive }) => (
         <>
           {m.icone}
-          {m.libelle}
+          {detaille && m.aide ? (
+            <span className="min-w-0 leading-tight">
+              <span className="block">{m.libelle}</span>
+              <span
+                className={cx(
+                  'mt-0.5 block text-[13px] font-normal',
+                  isActive ? 'text-fond/75' : 'text-encre-3',
+                )}
+              >
+                {m.aide}
+              </span>
+            </span>
+          ) : (
+            m.libelle
+          )}
           {m.compteur === 'commandes' && <PastilleCommandes actif={isActive} />}
           {m.compteur === 'rdv' && <PastilleRdv actif={isActive} />}
         </>
@@ -177,8 +247,11 @@ export function LayoutAdmin() {
     modules: g.modules.filter((m) => autorise(m, role)),
   })).filter((g) => g.modules.length > 0)
   const tous = groupes.flatMap((g) => g.modules)
-  const onglets = tous.length > 5 ? tous.slice(0, 4) : tous
-  const autres = tous.length > 5 ? tous.slice(4) : []
+  // Téléphone : les modules les plus utilisés en onglets (le stock avant les clientes), le reste
+  // dans « Plus ». L'ordre du menu latéral (ordinateur) ne change pas.
+  const parPriorite = [...tous].sort((a, b) => a.priorite - b.priorite)
+  const onglets = tous.length > 5 ? parPriorite.slice(0, 4) : tous
+  const autres = tous.length > 5 ? parPriorite.slice(4) : []
   const autreActif = autres.some((m) => location.pathname.startsWith(m.vers))
 
   async function deconnecter() {
@@ -249,7 +322,9 @@ export function LayoutAdmin() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Barre du haut */}
-          <header className="sticky top-0 z-40 -mx-3 mb-2 flex items-center gap-3 bg-fond/85 px-3 py-2 backdrop-blur-md sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+          {/* Téléphone : la barre reste collée en haut, sous la barre d'état de l'iPhone (heure,
+              batterie) quand l'app est installée ; son fond masque le contenu qui défile dessous. */}
+          <header className="sticky top-0 z-40 -mx-3 -mt-3 mb-2 flex items-center gap-2 bg-fond/90 px-3 pt-[calc(0.75rem+var(--zone-haut))] pb-2 backdrop-blur-md sm:-mx-4 sm:-mt-4 sm:gap-3 sm:px-4 lg:static lg:mx-0 lg:mt-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
             <Link to={CHEMINS.admin} className="no-underline lg:hidden" aria-label="Aperçu">
               <Signature nom={false} />
             </Link>
@@ -283,7 +358,10 @@ export function LayoutAdmin() {
               </BoutonIcone>
             </div>
           </header>
-          <main id="contenu" className="flex-1 pt-4 pb-28 lg:pt-6 lg:pb-8">
+          <main
+            id="contenu"
+            className="flex-1 pt-4 pb-[calc(7.5rem+var(--zone-bas))] lg:pt-6 lg:pb-8"
+          >
             <Outlet />
           </main>
         </div>
@@ -292,7 +370,7 @@ export function LayoutAdmin() {
       {/* Barre d'onglets (téléphone et tablette) */}
       <nav
         aria-label="Modules"
-        className="fixed inset-x-3 bottom-3 z-40 rounded-[24px] bg-carte/95 p-1.5 shadow-flottant backdrop-blur-md lg:hidden"
+        className="fixed inset-x-3 bottom-[calc(0.75rem+var(--zone-bas))] z-40 rounded-[24px] bg-carte/95 p-1.5 shadow-flottant backdrop-blur-md lg:hidden"
       >
         <ul className="flex items-stretch justify-around gap-1">
           {onglets.map((m) => (
@@ -338,12 +416,14 @@ export function LayoutAdmin() {
           setPlus(false)
         }}
         titre="Tous les modules"
+        description="Les autres rubriques de l’espace équipe."
       >
         <div className="flex flex-col gap-1">
           {[...autres, SYSTEME].map((m) => (
             <LienModule
               key={m.vers}
               m={m}
+              detaille
               onClick={() => {
                 setPlus(false)
               }}

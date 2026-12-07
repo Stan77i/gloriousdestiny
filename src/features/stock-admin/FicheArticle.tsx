@@ -98,8 +98,9 @@ export function FicheArticle({
         ) : (
           <Ajustement ligne={ligne} actions={actions} />
         )}
-        <Article ligne={ligne} />
+        {/* Ajouter une variante (taille, contenance) : visible sans descendre tout le formulaire. */}
         <NouveauFormat ligne={ligne} />
+        <Article ligne={ligne} />
         <Historique varianteId={ligne.varianteId} />
         <HistoriqueReglages varianteId={ligne.varianteId} />
       </div>
@@ -625,10 +626,14 @@ function NouveauFormat({ ligne }: { ligne: LigneStock }) {
 
   if (!ouvert) {
     return (
-      <div className="border-t border-filet pt-5">
+      <div className="flex flex-col gap-2 border-t border-filet pt-5">
+        <p className="text-[13px] text-encre-3">
+          Une autre taille ou contenance de {ligne.produit} ? Elle aura sa propre quantité.
+        </p>
         <Bouton
-          variante="fantome"
+          variante="secondaire"
           taille="petit"
+          className="self-start"
           onClick={() => {
             setOuvert(true)
           }}
