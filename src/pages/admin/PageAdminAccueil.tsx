@@ -26,6 +26,7 @@ import { useCompteurs } from '@/features/commandes-admin/requetes'
 import { STATUT_STOCK } from '@/features/stock-admin/libelles'
 import { useStock } from '@/features/stock-admin/requetes'
 import { CarteVentes } from '@/features/carte/CarteVentes'
+import { AccesRapides } from '@/features/tableau-de-bord/AccesRapides'
 import { Anneau } from '@/features/tableau-de-bord/Anneau'
 import { BarresEtat, LegendeEtat } from '@/features/tableau-de-bord/BarresEtat'
 import { GraphiquePouls } from '@/features/tableau-de-bord/GraphiquePouls'
@@ -621,7 +622,7 @@ function Definitions() {
   )
 }
 
-function TableauComplet({ prenom }: { prenom: string }) {
+function TableauComplet({ prenom, role }: { prenom: string; role: Role | null }) {
   const [idPeriode, setIdPeriode] = useState<IdPeriode>('30j')
   const maintenant = useMaintenant()
   const aujourdhui = jourSalon(new Date(maintenant))
@@ -631,39 +632,41 @@ function TableauComplet({ prenom }: { prenom: string }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[clamp(30px,3.4vw,38px)] leading-[1.05] font-semibold tracking-[-0.025em]">
-            {prenom ? `Bonjour ${prenom}` : 'Bonjour'}
-          </h1>
-          {t && (
-            <p className="mt-1.5 text-[15px] text-encre-2">
-              {pluriel(
-                t.alertes.a_expedier,
-                'commande à remettre à l’agence',
-                'commandes à remettre à l’agence',
-              )}
-              , {pluriel(t.rendez_vous.aujourdhui, 'rendez-vous', 'rendez-vous')} au salon
-              aujourd’hui.
-            </p>
-          )}
-        </div>
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-          <NavPilules
-            libelle="Période"
-            elements={PERIODES.map((p) => ({ id: p.id, libelle: p.libelle }))}
-            actif={idPeriode}
-            onChoisir={(id) => {
-              setIdPeriode(id as IdPeriode)
-            }}
-          />
-          <Link to="/admin/commandes" className={classesBouton('or', 'normal', 'no-underline')}>
-            <Inbox aria-hidden="true" />
-            Commandes
-          </Link>
-        </div>
+      {/* Ordre : bienvenue, accès rapides (visibles dès l'arrivée, même sur téléphone),
+          puis la période et les chiffres. */}
+      <div>
+        <h1 className="text-[clamp(30px,3.4vw,38px)] leading-[1.05] font-semibold tracking-[-0.025em]">
+          {prenom ? `Bonjour ${prenom}` : 'Bonjour'}
+        </h1>
+        {t && (
+          <p className="mt-1.5 text-[15px] text-encre-2">
+            {pluriel(
+              t.alertes.a_expedier,
+              'commande à remettre à l’agence',
+              'commandes à remettre à l’agence',
+            )}
+            , {pluriel(t.rendez_vous.aujourdhui, 'rendez-vous', 'rendez-vous')} au salon
+            aujourd’hui.
+          </p>
+        )}
       </div>
 
+      <AccesRapides role={role} />
+
+      <div className="flex max-w-full min-w-0 flex-wrap items-center justify-between gap-2">
+        <NavPilules
+          libelle="Période"
+          elements={PERIODES.map((p) => ({ id: p.id, libelle: p.libelle }))}
+          actif={idPeriode}
+          onChoisir={(id) => {
+            setIdPeriode(id as IdPeriode)
+          }}
+        />
+        <Link to="/admin/commandes" className={classesBouton('or', 'normal', 'no-underline')}>
+          <Inbox aria-hidden="true" />
+          Commandes
+        </Link>
+      </div>
       {tableau.isError ? (
         <EtatErreur
           message={versErreurApp(tableau.error).message}
@@ -803,13 +806,14 @@ export function PageAdminAccueil() {
   const role: Role | null = profil?.role ?? null
   const prenom = profil?.nom.split(' ')[0] ?? ''
 
-  if (aRole(role, ['ventes'])) return <TableauComplet prenom={prenom} />
+  if (aRole(role, ['ventes'])) return <TableauComplet prenom={prenom} role={role} />
 
   const logistique = aRole(role, ['logistique'])
   const stock = aRole(role, ['stock'])
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-[28px] font-semibold">{prenom ? `Bonjour ${prenom}` : 'Aperçu'}</h1>
+      <AccesRapides role={role} />
       {logistique && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-4">

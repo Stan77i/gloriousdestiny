@@ -165,13 +165,17 @@
 }
 
 /* Hauteur réservée à la barre d'onglets du téléphone (0 sur ordinateur). Les barres et
-   messages fixés en bas s'en servent pour rester au-dessus. */
+   messages fixés en bas s'en servent pour rester au-dessus.
+   --zone-haut / --zone-bas : zones de l'iPhone à laisser libres (barre d'état et heure en haut,
+   geste d'accueil en bas) quand le site est installé sur l'écran d'accueil. 0 ailleurs. */
 :root {
   --barre-onglets: 0px;
+  --zone-haut: env(safe-area-inset-top, 0px);
+  --zone-bas: env(safe-area-inset-bottom, 0px);
 }
 @media (max-width: 1023.98px) {
   :root {
-    --barre-onglets: calc(5.25rem + env(safe-area-inset-bottom));
+    --barre-onglets: calc(5.25rem + var(--zone-bas));
   }
 }
 
@@ -697,7 +701,7 @@
   }
   /* Barre d'onglets (téléphone) : au-dessus de la zone du geste d'accueil. */
   .barre-onglets {
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    bottom: calc(0.75rem + var(--zone-bas));
   }
   .onglet-actif-icone {
     animation: onglet-actif 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -1010,17 +1014,17 @@
 
 /* Application (téléphone) : voir src/layouts/LayoutApp.tsx. */
 :root[data-app] {
-  --barre-onglets: calc(5.25rem + env(safe-area-inset-bottom));
+  --barre-onglets: calc(5.25rem + var(--zone-bas));
 }
 @layer components {
   .app-haut {
-    padding-top: calc(env(safe-area-inset-top) + 0.75rem);
+    padding-top: calc(var(--zone-haut) + 0.75rem);
   }
   .app-entete {
-    padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+    padding-top: calc(var(--zone-haut) + 0.5rem);
   }
   .barre-action {
-    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(1.25rem + var(--zone-bas));
   }
   /* Changement d'écran : fondu seul (une transformation déplacerait les barres fixes). */
   .app-ecran {
@@ -1292,7 +1296,7 @@ html[data-app] body::before {
   content: '';
   position: fixed;
   inset: 0 0 auto;
-  height: env(safe-area-inset-top);
+  height: var(--zone-haut);
   z-index: 60;
   background: color-mix(in srgb, var(--gd-fond) 88%, transparent);
   backdrop-filter: blur(12px);

@@ -65,10 +65,13 @@ export function Modale({
           'inset-y-0 right-0 left-auto h-dvh max-h-none w-full max-w-md rounded-l-panneau transition-[opacity,translate] duration-300 ease-(--ease-sortie) starting:open:translate-x-8 starting:open:opacity-0',
       )}
     >
-      <div className="flex max-h-[inherit] w-full flex-col">
+      {/* Tiroir : toute la hauteur, l'en-tête reste visible et seul le contenu défile. */}
+      <div className={cx('flex max-h-[inherit] w-full flex-col', forme === 'tiroir' && 'h-full')}>
         <header
           className={cx(
-            'flex items-start justify-between gap-4 border-b border-filet px-6 py-5',
+            'flex shrink-0 items-start justify-between gap-4 border-b border-filet px-6 py-5',
+            // iPhone, app installée : le titre et « Fermer » restent sous la barre d'état.
+            forme === 'tiroir' && 'pt-[calc(1.25rem+var(--zone-haut))]',
             sansEntete && 'sr-only',
           )}
         >
@@ -93,14 +96,21 @@ export function Modale({
         </header>
         <div
           className={cx(
-            'flex-1 overflow-y-auto text-sm leading-relaxed text-encre-2',
+            'min-h-0 flex-1 overflow-y-auto overscroll-contain text-sm leading-relaxed text-encre-2',
             !sansEntete && 'px-6 py-5',
+            // Sans pied, le bas du contenu reste au-dessus de la zone du geste d'accueil.
+            !pied && forme !== 'centre' && 'pb-[calc(1.25rem+var(--zone-bas))]',
           )}
         >
           {children}
         </div>
         {pied && (
-          <footer className="flex flex-wrap justify-end gap-3 border-t border-filet px-6 py-4">
+          <footer
+            className={cx(
+              'flex shrink-0 flex-wrap justify-end gap-3 border-t border-filet px-6 py-4',
+              forme !== 'centre' && 'pb-[calc(1rem+var(--zone-bas))]',
+            )}
+          >
             {pied}
           </footer>
         )}

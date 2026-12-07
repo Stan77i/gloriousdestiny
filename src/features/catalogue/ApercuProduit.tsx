@@ -261,7 +261,7 @@ export function ApercuProduit({
           </div>
 
           {/* Actions, toujours visibles en bas de la feuille. */}
-          <div className="sticky bottom-0 -mx-5 mt-4 flex flex-col gap-2 border-t border-filet bg-carte/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md md:-mx-7 md:px-7">
+          <div className="sticky bottom-0 -mx-5 mt-4 flex flex-col gap-2 border-t border-filet bg-carte/95 px-5 pt-3 pb-[max(0.75rem,var(--zone-bas))] backdrop-blur-md md:-mx-7 md:px-7">
             <Bouton
               variante="or"
               taille="grand"

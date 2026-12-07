@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import {
   BellRing,
   Boxes,
@@ -74,6 +74,28 @@ function Chargement() {
   )
 }
 
+/** Action d'un article : icône et mot visibles (le nom complet reste lu par les lecteurs d'écran). */
+function ActionArticle({
+  libelle,
+  children,
+  ...reste
+}: { libelle: string; children: ReactNode } & Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  'children'
+>) {
+  return (
+    <button
+      type="button"
+      aria-label={libelle}
+      title={libelle}
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-encre-2 shadow-[inset_0_0_0_1px_var(--color-filet-fort)] transition-colors hover:bg-carte-2 hover:text-encre disabled:opacity-40 lg:min-h-9 lg:px-2.5 [&_svg]:size-4"
+      {...reste}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** Barre de remplissage disponible / seuil : lisible d'un coup d'œil, doublée du chiffre. */
 function Jauge({ ligne }: { ligne: LigneStock }) {
   const reference = Math.max(ligne.seuilAlerte * 3, ligne.physique, 1)
@@ -103,9 +125,12 @@ function Jauge({ ligne }: { ligne: LigneStock }) {
 function VueInventaire({
   stock,
   ouvrir,
+  encartEnHaut,
 }: {
   stock: LigneStock[]
   ouvrir: (m: ModaleOuverte) => void
+  /** L'encart de l'inventaire d'ouverture est déjà en haut de page (direction) : pas de doublon. */
+  encartEnHaut: boolean
 }) {
   const [filtre, setFiltre] = useState<'tous' | 'alertes'>('tous')
   // Inventaire d'ouverture en cours : les articles pas encore comptés ne se modifient pas ici (la base refuse aussi).
@@ -187,55 +212,55 @@ function VueInventaire({
       numerique: true,
       pleineLargeur: true,
       cellule: (l) => (
-        <span className="flex gap-1 sm:justify-end">
-          <BoutonIcone
+        <span className="flex flex-wrap gap-1.5 sm:justify-end">
+          <ActionArticle
             libelle={`Gérer ${l.produit}`}
-            variante="fantome"
             onClick={() => {
               ouvrir({ type: 'fiche', varianteId: l.varianteId })
             }}
           >
             <Pencil />
-          </BoutonIcone>
-          <BoutonIcone
+            Gérer
+          </ActionArticle>
+          <ActionArticle
             libelle={`Réception de ${l.produit}`}
-            variante="fantome"
             disabled={bloque(l.varianteId)}
             onClick={() => {
               ouvrir({ type: 'reception', initiale: l.varianteId })
             }}
           >
             <PackagePlus />
-          </BoutonIcone>
-          <BoutonIcone
+            Réception
+          </ActionArticle>
+          <ActionArticle
             libelle={`Perte sur ${l.produit}`}
-            variante="fantome"
             disabled={bloque(l.varianteId) || l.verrouille || l.physique - l.reserve <= 0}
             onClick={() => {
               ouvrir({ type: 'perte', ligne: l })
             }}
           >
             <Trash2 />
-          </BoutonIcone>
-          <BoutonIcone
+            Perte
+          </ActionArticle>
+          <ActionArticle
             libelle={`Comptage de ${l.produit}`}
-            variante="fantome"
             disabled={bloque(l.varianteId) || l.verrouille}
             onClick={() => {
               ouvrir({ type: 'inventaire', ligne: l })
             }}
           >
             <ClipboardCheck />
-          </BoutonIcone>
-          <BoutonIcone
+            Comptage
+          </ActionArticle>
+          <ActionArticle
             libelle={`Alertes de ${l.produit}`}
-            variante="fantome"
             onClick={() => {
               ouvrir({ type: 'alertes', ligne: l })
             }}
           >
             <BellRing />
-          </BoutonIcone>
+            Alertes
+          </ActionArticle>
         </span>
       ),
     },
@@ -243,7 +268,7 @@ function VueInventaire({
 
   return (
     <div className="flex flex-col gap-5">
-      {aCompter && aCompter.size > 0 && (
+      {!encartEnHaut && aCompter && aCompter.size > 0 && (
         <Alerte ton="info" titre="Inventaire d’ouverture en cours">
           {aCompter.size} article(s) en cours d’inventaire : leurs quantités se modifient uniquement
           depuis l’écran Inventaire d’ouverture, jusqu’à leur comptage.
@@ -305,15 +330,6 @@ function VueInventaire({
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Bouton
-            variante="secondaire"
-            icone={<Plus />}
-            onClick={() => {
-              ouvrir({ type: 'nouveau' })
-            }}
-          >
-            Nouveau produit
-          </Bouton>
           <Bouton
             icone={<PackagePlus />}
             onClick={() => {
@@ -751,10 +767,30 @@ export function PageAdminStock() {
   const brut = params.get('vue')
   const vue: Vue = VUES.includes(brut as Vue) ? (brut as Vue) : 'tableau'
   const stock = useStock()
-  const [modale, setModale] = useState<ModaleOuverte>(null)
+  // Accès rapides de l'accueil (?action=…) : la fenêtre s'ouvre directement.
+  const action = params.get('action')
+  const [modale, setModale] = useState<ModaleOuverte>(() =>
+    action === 'nouveau-produit'
+      ? { type: 'nouveau' }
+      : action === 'reception'
+        ? { type: 'reception' }
+        : null,
+  )
   const fermer = () => {
     setModale(null)
   }
+  const aCompter = useArticlesACompter().data
+  // Le paramètre est ensuite retiré de l'adresse : un retour ou un rechargement ne rouvre rien.
+  useEffect(() => {
+    if (action === null) return
+    setParams(
+      (p) => {
+        p.delete('action')
+        return p
+      },
+      { replace: true },
+    )
+  }, [action, setParams])
   const alertes = useMemo(
     () => stock.data?.filter((l) => l.statut !== 'disponible').length,
     [stock.data],
@@ -762,7 +798,7 @@ export function PageAdminStock() {
 
   const onglets = [
     { id: 'tableau', libelle: 'Tableau de bord' },
-    { id: 'inventaire', libelle: 'Inventaire', ...(alertes ? { compteur: alertes } : {}) },
+    { id: 'inventaire', libelle: 'Articles', ...(alertes ? { compteur: alertes } : {}) },
     { id: 'mouvements', libelle: 'Historique' },
     { id: 'receptions', libelle: 'Réceptions' },
     { id: 'fournisseurs', libelle: 'Fournisseurs' },
@@ -782,7 +818,7 @@ export function PageAdminStock() {
       }}
     />
   ) : vue === 'inventaire' ? (
-    <VueInventaire stock={stock.data} ouvrir={setModale} />
+    <VueInventaire stock={stock.data} ouvrir={setModale} encartEnHaut={admin} />
   ) : vue === 'mouvements' ? (
     <VueMouvements stock={stock.data} />
   ) : vue === 'receptions' ? (
@@ -793,15 +829,46 @@ export function PageAdminStock() {
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px] font-semibold">Stock</h1>
-        {admin && (
-          <Link to="/admin/stock/ouverture" className={classesBouton('secondaire', 'petit')}>
-            <ClipboardCheck aria-hidden="true" />
-            Inventaire d’ouverture
-          </Link>
-        )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-semibold">Stock</h1>
+          <p className="mt-0.5 text-sm text-encre-3">
+            Vos produits, leurs formats et les quantités en rayon. Touchez un article pour le gérer.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Bouton
+            variante="secondaire"
+            taille="petit"
+            icone={<Plus />}
+            onClick={() => {
+              setModale({ type: 'nouveau' })
+            }}
+          >
+            Ajouter un produit
+          </Bouton>
+          {admin && (
+            <Link to="/admin/stock/ouverture" className={classesBouton('secondaire', 'petit')}>
+              <ClipboardCheck aria-hidden="true" />
+              Inventaire d’ouverture
+            </Link>
+          )}
+        </div>
       </div>
+      {admin && aCompter && aCompter.size > 0 && (
+        <Alerte
+          ton="alerte"
+          titre={`Inventaire d’ouverture : ${String(aCompter.size)} article${aCompter.size > 1 ? 's' : ''} à compter`}
+          actions={
+            <Link to="/admin/stock/ouverture" className={classesBouton('principal', 'petit')}>
+              <ClipboardCheck aria-hidden="true" />
+              Saisir les quantités comptées
+            </Link>
+          }
+        >
+          Ils restent « Épuisé » sur le site tant que leur quantité réelle n’est pas enregistrée.
+        </Alerte>
+      )}
       <Onglets
         libelle="Vues du stock"
         onglets={onglets}
