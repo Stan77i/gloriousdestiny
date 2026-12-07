@@ -2836,6 +2836,24 @@ export type Database = {
         }
         Returns: Json
       }
+      articles_caisse: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          categorie: string
+          disponible: number
+          en_inventaire: boolean
+          libelle: string
+          prix_base_fcfa: number
+          prix_fcfa: number
+          produit: string
+          promotion_fin: string
+          promotion_libelle: string
+          publie: boolean
+          reduction_pct: number
+          sku: string
+          variante_id: string
+        }[]
+      }
       bloquer_creneau: {
         Args: { p_debut: string; p_fin: string; p_motif: string }
         Returns: string

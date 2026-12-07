@@ -82,7 +82,7 @@ type LigneProduit = {
   }[]
 }
 
-export type Promo = {
+type Promo = {
   prixBase: number
   prixPromo: number
   reduction: number
@@ -91,7 +91,7 @@ export type Promo = {
 }
 
 /** Promotions en cours (calculées par le serveur), par format. Expirées : ignorées ici aussi. */
-export async function promotionsEnCours(): Promise<Map<string, Promo>> {
+async function promotionsEnCours(): Promise<Map<string, Promo>> {
   const { data, error } = await supabase().rpc('promotions_en_cours')
   if (error) throw versErreurApp(error)
   const maintenant = Date.now()

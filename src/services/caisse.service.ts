@@ -1,61 +1,50 @@
 import { z } from 'zod'
 import type { ArticleCaisse } from '@/domain/caisse'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
-import { promotionsEnCours, type Promo } from '@/services/catalogue.service'
-import { articlesACompter } from '@/services/inventaireOuverture.service'
 import { supabase } from '@/services/supabase/client'
 
 /**
- * Catalogue de la caisse (Phase 2) : articles vendables, prix du jour, disponible, et articles
- * bloqués par l'inventaire d'ouverture. Lectures seulement ; aucune migration.
- *
- * Prix affiché : prix de base (vue_stock), remplacé par le prix promotionnel s'il y en a un
- * (promotions_en_cours). Limite connue : promotions_en_cours ne couvre que les produits publiés ;
- * pour un produit non publié en promotion, la base appliquera le prix promotionnel alors que la
- * caisse affiche le prix normal. Le reçu (prix calculés par la base) fait foi.
+ * Catalogue de la caisse : une seule lecture, la fonction articles_caisse() de la base.
+ * Le prix affiché y est calculé par la fonction même qu'utilise enregistrer_vente : la caisse
+ * affiche toujours le prix facturé, promotion comprise, que le produit soit publié ou non.
+ * La base signale aussi les articles pas encore comptés par l'inventaire d'ouverture.
  */
 
-const schemaStock = z.object({
+const schemaArticle = z.object({
   variante_id: z.uuid(),
   produit: z.string(),
   libelle: z.string().nullable(),
   sku: z.string().nullable(),
   categorie: z.string().nullable(),
-  prix_fcfa: z.number().int(),
+  prix_base_fcfa: z.number().int().nonnegative(),
+  prix_fcfa: z.number().int().nonnegative(),
+  reduction_pct: z.number().int().nullable(),
   disponible: z.number().int(),
+  en_inventaire: z.boolean(),
 })
 
 /**
- * Assemble les trois lectures (fonction pure, testée). Une ligne illisible est écartée plutôt que
- * de bloquer toute la caisse : l'article n'apparaît simplement pas.
+ * Convertit la réponse de articles_caisse() (fonction pure, testée). Une ligne illisible est
+ * écartée plutôt que de bloquer toute la caisse : l'article n'apparaît simplement pas.
  */
-export function assemblerCatalogue(
-  stock: readonly unknown[],
-  promos: ReadonlyMap<string, Pick<Promo, 'prixBase' | 'prixPromo' | 'reduction'>>,
-  aCompter: readonly string[],
-): ArticleCaisse[] {
-  const bloques = new Set(aCompter)
-  return stock
+export function lireArticlesCaisse(lignes: readonly unknown[]): ArticleCaisse[] {
+  return lignes
     .flatMap((brut) => {
-      const lu = schemaStock.safeParse(brut)
+      const lu = schemaArticle.safeParse(brut)
       return lu.success ? [lu.data] : []
     })
-    .map((l) => {
-      const promo = promos.get(l.variante_id)
-      const enPromo = promo !== undefined && promo.prixPromo < l.prix_fcfa
-      return {
-        varianteId: l.variante_id,
-        produit: l.produit,
-        libelle: l.libelle ?? '',
-        sku: l.sku ?? '',
-        categorie: l.categorie ?? '',
-        prix: enPromo ? promo.prixPromo : l.prix_fcfa,
-        prixBase: l.prix_fcfa,
-        reductionPromo: enPromo ? promo.reduction : null,
-        disponible: Math.max(0, l.disponible),
-        enInventaire: bloques.has(l.variante_id),
-      }
-    })
+    .map((l) => ({
+      varianteId: l.variante_id,
+      produit: l.produit,
+      libelle: l.libelle ?? '',
+      sku: l.sku ?? '',
+      categorie: l.categorie ?? '',
+      prix: l.prix_fcfa,
+      prixBase: l.prix_base_fcfa,
+      reductionPromo: l.prix_fcfa < l.prix_base_fcfa ? l.reduction_pct : null,
+      disponible: Math.max(0, l.disponible),
+      enInventaire: l.en_inventaire,
+    }))
     .sort(
       (a, b) =>
         a.produit.localeCompare(b.produit, 'fr') || a.libelle.localeCompare(b.libelle, 'fr'),
@@ -63,18 +52,9 @@ export function assemblerCatalogue(
 }
 
 export async function catalogueCaisse(): Promise<ArticleCaisse[]> {
-  const [stock, promos, aCompter] = await Promise.all([
-    supabase()
-      .from('vue_stock')
-      .select('variante_id, produit, libelle, sku, categorie, prix_fcfa, disponible')
-      .then(({ data, error }) => {
-        if (error) throw versErreurApp(error)
-        return data
-      }),
-    promotionsEnCours(),
-    articlesACompter(),
-  ])
-  return assemblerCatalogue(stock, promos, aCompter)
+  const { data, error } = await supabase().rpc('articles_caisse')
+  if (error) throw versErreurApp(error)
+  return lireArticlesCaisse(data)
 }
 
 /** Remise maximale sans autorisation, en % (paramètre remise_max_pourcent, 20 par défaut). */

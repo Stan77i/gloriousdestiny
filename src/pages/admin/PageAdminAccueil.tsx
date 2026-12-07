@@ -587,19 +587,20 @@ function Definitions() {
       </summary>
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 leading-relaxed text-encre-2">
         <li>
-          <strong className="text-encre">Vente</strong> : une commande que l’équipe a confirmée et
-          qui n’a pas été annulée ensuite. Elle compte le jour de sa confirmation, à l’heure de
-          Douala.
+          <strong className="text-encre">Vente</strong> : une commande en ligne que l’équipe a
+          confirmée, ou une vente en boutique, non annulée ensuite. Elle compte le jour de sa
+          confirmation (en ligne) ou de la vente (boutique), à l’heure de Douala.
         </li>
         <li>
           <strong className="text-encre">Chiffre d’affaires net</strong> : la somme des articles
-          vendus, moins les articles retournés. Les frais de livraison n’en font pas partie : la
-          cliente les règle à l’agence.
+          vendus, remises déduites, moins les articles retournés. Les frais de livraison n’en font
+          pas partie : la cliente les règle à l’agence.
         </li>
         <li>
-          <strong className="text-encre">Encaissé</strong> : les paiements enregistrés dans la fiche
-          commande, le jour de l’encaissement. « Reste à encaisser » : commandes confirmées pas
-          encore payées, toutes dates confondues.
+          <strong className="text-encre">Encaissé</strong> : les paiements des commandes et des
+          ventes en boutique, le jour de l’encaissement, remboursements déduits. « Reste à encaisser
+          » : commandes confirmées pas encore payées et ventes en boutique pas encore soldées,
+          toutes dates confondues.
         </li>
         <li>
           <strong className="text-encre">Comparaison</strong> : la même durée, juste avant la
