@@ -31,6 +31,9 @@ export type CodeErreur =
   | 'inventaire_incomplet'
   | 'article_en_inventaire'
   | 'mouvements_posterieurs'
+  | 'remise_plafond'
+  | 'nom_client_requis'
+  | 'paiement_superieur'
   | 'configuration'
   | 'inconnue'
 
@@ -99,6 +102,11 @@ export const MESSAGES: Record<CodeErreur, string> = {
     "Article en cours d'inventaire. Effectuez les modifications depuis l'écran Inventaire d'ouverture.",
   mouvements_posterieurs:
     'Le stock de cet article a bougé depuis son comptage (vente, perte, réception…). Corrigez-le depuis l’écran Stock (comptage), où chaque modification est tracée.',
+  remise_plafond:
+    'Remise trop élevée : au-delà du plafond autorisé, seule la propriétaire ou l’administration peut l’accorder.',
+  nom_client_requis:
+    'Vente non soldée : indiquez le nom de la cliente qui doit le reste, ou encaissez la totalité.',
+  paiement_superieur: 'Le total payé dépasse le montant de la vente. Vérifiez les montants.',
   configuration: "L'application est mal configurée. Contactez l'équipe Glorious Destiny.",
   inconnue: 'Une erreur inattendue est survenue. Réessayez dans un instant.',
 }

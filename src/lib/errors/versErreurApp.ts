@@ -45,6 +45,10 @@ const PREFIXES_METIER: [string, CodeErreur][] = [
   ['DEPENSE_INTROUVABLE', 'introuvable'],
   ['RECEPTION_INTROUVABLE', 'introuvable'],
   ['CONFLIT_IDEMPOTENCE', 'conflit'],
+  // Vente au comptoir (Phase 2) : refus précis de enregistrer_vente, avant « VALIDATION ».
+  ['VALIDATION: remise au-delà', 'remise_plafond'],
+  ['VALIDATION: nom de la cliente requis', 'nom_client_requis'],
+  ['VALIDATION: paiement supérieur au total', 'paiement_superieur'],
   ['VALIDATION', 'validation'],
   ['ACCES_REFUSE', 'acces_refuse'],
   ['QUANTITE_INVALIDE', 'validation'],

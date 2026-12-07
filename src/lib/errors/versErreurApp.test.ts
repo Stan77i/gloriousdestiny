@@ -125,3 +125,26 @@ describe('erreurs des versements (lot 2.0)', () => {
     )
   })
 })
+
+describe('erreurs de la vente au comptoir', () => {
+  it('reconnaît les refus précis de enregistrer_vente', () => {
+    const v = (message: string) => versErreurApp({ message, code: '22023' }).code
+    expect(v('VALIDATION: remise au-delà de 20 % (autorisation de la propriétaire requise)')).toBe(
+      'remise_plafond',
+    )
+    expect(v('VALIDATION: nom de la cliente requis pour une vente non soldée')).toBe(
+      'nom_client_requis',
+    )
+    expect(v('VALIDATION: paiement supérieur au total (10 000 FCFA)')).toBe('paiement_superieur')
+    expect(v('VALIDATION: remise supérieure au montant')).toBe('validation')
+  })
+
+  it('stock insuffisant : le détail garde l’article et le disponible', () => {
+    const e = versErreurApp({
+      message: 'STOCK_INSUFFISANT: Lace Glue : 3 demandé(s), 1 disponible(s)',
+      code: 'P0001',
+    })
+    expect(e.code).toBe('stock_insuffisant')
+    expect(e.detail).toContain('1 disponible')
+  })
+})

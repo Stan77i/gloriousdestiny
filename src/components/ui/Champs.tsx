@@ -1,5 +1,6 @@
 import {
   useId,
+  type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -65,7 +66,8 @@ export function Champ({ libelle, aide, erreur, obligatoire, className, children 
   )
 }
 
-export function Saisie({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+/** Champ de saisie natif ; accepte `ref` (React 19). */
+export function Saisie({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cx(BASE_CHAMP, 'min-h-12 rounded-champ', className)} {...props} />
 }
 

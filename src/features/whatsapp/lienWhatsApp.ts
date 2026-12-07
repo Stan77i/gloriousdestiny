@@ -19,3 +19,16 @@ export function lienWhatsApp(
   if (parametres.whatsapp_lien) return { url: parametres.whatsapp_lien, preRempli: false }
   return null
 }
+
+/**
+ * Lien pour écrire À LA CLIENTE (reçu d'une vente au comptoir), et non à la boutique.
+ * - Téléphone connu (format international, ex. « +237690000001 ») : la conversation avec elle
+ *   s'ouvre, message pré-rempli.
+ * - Sans téléphone (ou numéro illisible) : WhatsApp demande de choisir le contact.
+ */
+export function lienWhatsAppCliente(telephone: string | null | undefined, message: string): string {
+  const numero = /^\+[1-9]\d{7,14}$/.test(telephone?.trim() ?? '')
+    ? (telephone ?? '').trim().slice(1)
+    : ''
+  return `https://wa.me/${numero}?text=${encodeURIComponent(message)}`
+}
