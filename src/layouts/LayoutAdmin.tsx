@@ -10,6 +10,8 @@ import {
   LayoutGrid,
   LogOut,
   Palette,
+  ReceiptText,
+  ShoppingBag,
   Tags,
   Users,
 } from 'lucide-react'
@@ -20,7 +22,7 @@ import { useNotifications } from '@/components/feedback/notifications/useNotific
 import { Signature } from '@/components/marque/Signature'
 import { BoutonIcone } from '@/components/ui/Bouton'
 import { Modale } from '@/components/ui/Modale'
-import { aRole, LIBELLES_ROLES, type Role } from '@/domain/roles'
+import { aRole, LIBELLES_ROLES, peut, type Permission, type Role } from '@/domain/roles'
 import { useAuth } from '@/features/auth/useAuth'
 import { useCompteurs } from '@/features/commandes-admin/requetes'
 import { CentreEquipe } from '@/features/notifications/CentreEquipe'
@@ -43,6 +45,8 @@ type Module = {
   fin: boolean
   /** null = tout le personnel ; [] = administration et propriétaire seulement. */
   roles: Role[] | null
+  /** Si présente, remplace `roles` : même règle que private.peut(). */
+  permission?: Permission
   compteur?: 'commandes' | 'rdv'
 }
 
@@ -54,6 +58,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
       {
         vers: CHEMINS.admin,
         libelle: 'Aperçu',
+        court: 'Accueil',
         icone: <LayoutGrid />,
         aide: 'Accès rapides et chiffres du jour',
         priorite: 0,
@@ -61,11 +66,31 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         roles: null,
       },
       {
+        vers: CHEMINS.adminVendre,
+        libelle: 'Vendre',
+        icone: <ShoppingBag />,
+        aide: 'Vente au comptoir et encaissement',
+        priorite: 1,
+        fin: false,
+        roles: [],
+        permission: 'ventes.enregistrer',
+      },
+      {
+        vers: CHEMINS.adminVentes,
+        libelle: 'Ventes',
+        icone: <ReceiptText />,
+        aide: 'Ventes du jour, reçus, paiements, retours',
+        priorite: 6,
+        fin: false,
+        roles: [],
+        permission: 'ventes.voir',
+      },
+      {
         vers: '/admin/commandes',
         libelle: 'Commandes',
         icone: <Inbox />,
         aide: 'Confirmer, expédier, encaisser',
-        priorite: 2,
+        priorite: 4,
         fin: false,
         roles: ['ventes', 'logistique'],
         compteur: 'commandes',
@@ -73,7 +98,6 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
       {
         vers: '/admin/rendez-vous',
         libelle: 'Rendez-vous',
-        court: 'Agenda',
         icone: <CalendarDays />,
         aide: 'Demandes et rendez-vous du salon',
         priorite: 3,
@@ -86,7 +110,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Clientes',
         icone: <Users />,
         aide: 'Fiches et historique des clientes',
-        priorite: 4,
+        priorite: 5,
         fin: false,
         roles: ['ventes'],
       },
@@ -100,7 +124,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Stock',
         icone: <Boxes />,
         aide: 'Produits, quantités, inventaire, réceptions',
-        priorite: 1,
+        priorite: 2,
         fin: false,
         roles: ['stock'],
       },
@@ -109,7 +133,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Analyse',
         icone: <ChartLine />,
         aide: 'Ventes, marges et tendances',
-        priorite: 5,
+        priorite: 7,
         fin: false,
         roles: ['ventes', 'stock'],
       },
@@ -118,7 +142,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Catalogue',
         icone: <Tags />,
         aide: 'Prix, visibilité sur le site, prestations, horaires',
-        priorite: 6,
+        priorite: 8,
         fin: false,
         roles: [],
       },
@@ -127,7 +151,7 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         libelle: 'Contenus',
         icone: <Images />,
         aide: 'Photos et vidéos publiées sur le site',
-        priorite: 7,
+        priorite: 9,
         fin: false,
         roles: [],
       },
@@ -146,6 +170,7 @@ const SYSTEME: Module = {
 }
 
 function autorise(m: Module, role: Role | null) {
+  if (m.permission) return peut(role, m.permission)
   return m.roles === null ? role !== null : aRole(role, m.roles)
 }
 
@@ -247,8 +272,8 @@ export function LayoutAdmin() {
     modules: g.modules.filter((m) => autorise(m, role)),
   })).filter((g) => g.modules.length > 0)
   const tous = groupes.flatMap((g) => g.modules)
-  // Téléphone : les modules les plus utilisés en onglets (le stock avant les clientes), le reste
-  // dans « Plus ». L'ordre du menu latéral (ordinateur) ne change pas.
+  // Téléphone : les modules les plus utilisés en onglets (Accueil · Vendre · Stock · Rendez-vous
+  // selon le rôle), le reste dans « Plus ». L'ordre du menu latéral (ordinateur) ne change pas.
   const parPriorite = [...tous].sort((a, b) => a.priorite - b.priorite)
   const onglets = tous.length > 5 ? parPriorite.slice(0, 4) : tous
   const autres = tous.length > 5 ? parPriorite.slice(4) : []
@@ -369,10 +394,10 @@ export function LayoutAdmin() {
 
       {/* Barre d'onglets (téléphone et tablette) */}
       <nav
-        aria-label="Modules"
+        aria-label="Navigation de l’équipe"
         className="fixed inset-x-3 bottom-[calc(0.75rem+var(--zone-bas))] z-40 rounded-[24px] bg-carte/95 p-1.5 shadow-flottant backdrop-blur-md lg:hidden"
       >
-        <ul className="flex items-stretch justify-around gap-1">
+        <ul className="flex items-stretch justify-around gap-0.5">
           {onglets.map((m) => (
             <li key={m.vers} className="min-w-0 flex-1">
               <NavLink
@@ -380,7 +405,7 @@ export function LayoutAdmin() {
                 end={m.fin}
                 className={({ isActive }) =>
                   cx(
-                    'flex min-h-14 flex-col items-center justify-center gap-1 rounded-[18px] px-1 text-[11px] font-medium no-underline transition-colors [&>svg]:size-5',
+                    'flex min-h-14 flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-[11px] font-medium no-underline transition-colors [&>svg]:size-5',
                     isActive ? 'bg-encre text-fond' : 'text-encre-2 hover:bg-carte-2',
                   )
                 }
@@ -398,7 +423,7 @@ export function LayoutAdmin() {
                   setPlus(true)
                 }}
                 className={cx(
-                  'flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-[18px] px-1 text-[11px] font-medium transition-colors [&>svg]:size-5',
+                  'flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-[11px] font-medium transition-colors [&>svg]:size-5',
                   autreActif ? 'bg-encre text-fond' : 'text-encre-2 hover:bg-carte-2',
                 )}
               >

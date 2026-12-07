@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { NotificationsProvider } from '@/components/feedback/notifications/NotificationsProvider'
 import { AuthContext, type EtatAuth, type ValeurAuth } from '@/features/auth/AuthContext'
+import type { Role } from '@/domain/roles'
 import { PanierProvider } from '@/features/panier/PanierProvider'
 import type * as ServiceAnalyse from '@/services/analyse.service'
 import type * as ServiceCatalogueAdmin from '@/services/catalogueAdmin.service'
@@ -317,5 +318,128 @@ describe('routes', () => {
     })
     expect(await screen.findByRole('heading', { level: 1, name: 'Stock' })).toBeInTheDocument()
     expect(await screen.findByText(/GLUE-STD/)).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Lot 2.4 : routes de la vente au comptoir et barre du bas, pour les cinq rôles
+// ---------------------------------------------------------------------------
+const NOMS: Record<Role, string> = {
+  owner: 'Grace',
+  admin: 'Mireille',
+  ventes: 'Awa',
+  stock: 'Bintou',
+  logistique: 'Koffi',
+}
+
+function connecte(role: Role): EtatAuth {
+  return {
+    statut: 'connecte',
+    session: sessionFactice,
+    profil: { id: 'u9', nom: NOMS[role], role },
+  }
+}
+
+const REFUS = "Votre compte n'a pas accès à cet espace."
+
+// jsdom ne dessine pas <dialog> : ouverture et fermeture simulées (tiroir « Plus »).
+Object.assign(HTMLDialogElement.prototype, {
+  showModal(this: HTMLDialogElement) {
+    this.open = true
+  },
+  close(this: HTMLDialogElement) {
+    this.open = false
+  },
+})
+
+describe('vente au comptoir : routes', () => {
+  // ventes.enregistrer et ventes.voir : propriétaire, administration, vendeuse (private.peut).
+  const autorises: Role[] = ['owner', 'admin', 'ventes']
+  const refuses: Role[] = ['stock', 'logistique']
+  const pages = [
+    { chemin: '/admin/vendre', titre: 'Vendre' },
+    { chemin: '/admin/ventes', titre: 'Ventes' },
+    { chemin: '/admin/ventes/0b6f5a52-1d2e-4c1a-9a51-6f1c2a3b4d5e', titre: 'Vente' },
+  ]
+
+  for (const { chemin, titre } of pages) {
+    it.each(autorises)(`ouvre ${chemin} au rôle %s`, async (role) => {
+      rendre(chemin, connecte(role))
+      expect(await screen.findByRole('heading', { level: 1, name: titre })).toBeInTheDocument()
+      expect(screen.queryByText(REFUS)).not.toBeInTheDocument()
+    })
+
+    it.each(refuses)(`refuse ${chemin} au rôle %s`, async (role) => {
+      rendre(chemin, connecte(role))
+      expect(await screen.findByText(REFUS)).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 1, name: titre })).not.toBeInTheDocument()
+    })
+  }
+
+  it('redirige /admin/vendre vers la connexion sans session', async () => {
+    const routeur = rendre('/admin/vendre', { statut: 'anonyme' })
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/connexion')
+  })
+
+  it('mène de Vendre à la liste des ventes', async () => {
+    const routeur = rendre('/admin/vendre', connecte('ventes'))
+    await screen.findByRole('heading', { level: 1, name: 'Vendre' })
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Ventes' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ventes' })).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/admin/ventes')
+  })
+})
+
+describe('espace équipe : barre du bas', () => {
+  const attendu: Record<Role, { onglets: string[]; plus: boolean }> = {
+    owner: { onglets: ['Accueil', 'Vendre', 'Stock', 'Rendez-vous'], plus: true },
+    admin: { onglets: ['Accueil', 'Vendre', 'Stock', 'Rendez-vous'], plus: true },
+    ventes: { onglets: ['Accueil', 'Vendre', 'Rendez-vous', 'Commandes'], plus: true },
+    stock: { onglets: ['Accueil', 'Stock', 'Analyse'], plus: false },
+    logistique: { onglets: ['Accueil', 'Commandes'], plus: false },
+  }
+
+  it.each(Object.keys(attendu) as Role[])('montre les onglets prévus au rôle %s', async (role) => {
+    rendre('/admin/vendre', connecte(role))
+    const barre = await screen.findByRole('navigation', { name: 'Navigation de l’équipe' })
+    const liens = within(barre)
+      .getAllByRole('link')
+      .map((l) => l.textContent.trim())
+    expect(liens).toEqual(attendu[role].onglets)
+    const plus = within(barre).queryByRole('button', { name: 'Plus' })
+    if (attendu[role].plus) expect(plus).toBeInTheDocument()
+    else expect(plus).not.toBeInTheDocument()
+  })
+
+  it('range Ventes et les autres modules de la vendeuse dans « Plus »', async () => {
+    rendre('/admin/vendre', connecte('ventes'))
+    const barre = await screen.findByRole('navigation', { name: 'Navigation de l’équipe' })
+    fireEvent.click(within(barre).getByRole('button', { name: 'Plus' }))
+    const tiroir = await screen.findByRole('dialog', { name: 'Tous les modules' })
+    for (const nom of [/^Ventes/, /^Clientes/, /^Analyse/]) {
+      expect(within(tiroir).getByRole('link', { name: nom })).toBeInTheDocument()
+    }
+    // Jamais un module que la vendeuse ne peut pas ouvrir.
+    for (const nom of [/^Stock/, /^Catalogue/, /^Contenus/]) {
+      expect(within(tiroir).queryByRole('link', { name: nom })).not.toBeInTheDocument()
+    }
+  })
+
+  it('marque l’onglet Vendre comme page en cours', async () => {
+    rendre('/admin/vendre', connecte('owner'))
+    const barre = await screen.findByRole('navigation', { name: 'Navigation de l’équipe' })
+    expect(within(barre).getByRole('link', { name: 'Vendre' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('montre Vendre et Ventes dans le menu latéral selon le rôle', async () => {
+    rendre('/admin/vendre', connecte('logistique'))
+    const menu = await screen.findByRole('navigation', { name: 'Modules' })
+    expect(within(menu).queryByRole('link', { name: 'Vendre' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Ventes' })).not.toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: 'Commandes' })).toBeInTheDocument()
   })
 })

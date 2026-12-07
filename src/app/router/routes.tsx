@@ -142,6 +142,46 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            // Vente au comptoir (lot 2.4) : propriétaire, administration, vendeuse.
+            path: 'vendre',
+            lazy: async () => {
+              const { PageAdminVendre } = await import('@/pages/admin/PageAdminVendre')
+              return {
+                element: (
+                  <RequireStaff permission="ventes.enregistrer">
+                    <PageAdminVendre />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
+            path: 'ventes',
+            lazy: async () => {
+              const { PageAdminVentes } = await import('@/pages/admin/PageAdminVentes')
+              return {
+                element: (
+                  <RequireStaff permission="ventes.voir">
+                    <PageAdminVentes />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
+            path: 'ventes/:id',
+            lazy: async () => {
+              const { PageAdminVente } = await import('@/pages/admin/PageAdminVente')
+              return {
+                element: (
+                  <RequireStaff permission="ventes.voir">
+                    <PageAdminVente />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
             path: 'commandes',
             lazy: async () => {
               const { PageAdminCommandes } = await import('@/pages/admin/PageAdminCommandes')
