@@ -7,7 +7,14 @@ import { formaterFcfa } from '@/lib/format/montant'
 import type { PanierCaisse } from './panierCaisse'
 
 /** Contenu du panier de la caisse : lignes, quantités, retrait, sous-total. */
-export function PanierVente({ panier }: { panier: PanierCaisse }) {
+export function PanierVente({
+  panier,
+  onEncaisser,
+}: {
+  panier: PanierCaisse
+  /** Ouvre l'encaissement (absent : pas de bouton). */
+  onEncaisser?: () => void
+}) {
   const { lignes } = panier
   if (lignes.length === 0) {
     return (
@@ -77,6 +84,11 @@ export function PanierVente({ panier }: { panier: PanierCaisse }) {
       <p className="text-[13px] text-encre-3">
         Prix du jour, promotions comprises. La base recalcule tout à l’enregistrement.
       </p>
+      {onEncaisser && (
+        <Bouton taille="grand" onClick={onEncaisser}>
+          Encaisser · {formaterFcfa(sousTotal)}
+        </Bouton>
+      )}
       <Bouton
         variante="fantome"
         className="self-start"

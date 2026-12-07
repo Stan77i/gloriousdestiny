@@ -1,4 +1,9 @@
-import { cleVenteEnCours, envoyerAvecCleVente, oublierCleVente } from './cleVente'
+import {
+  cleVenteEnCours,
+  cleVenteExistante,
+  envoyerAvecCleVente,
+  oublierCleVente,
+} from './cleVente'
 
 describe('clé d’idempotence de la vente en cours', () => {
   beforeEach(() => {
@@ -36,5 +41,14 @@ describe('clé d’idempotence de la vente en cours', () => {
     const cle = cleVenteEnCours()
     oublierCleVente()
     expect(cleVenteEnCours()).not.toBe(cle)
+  })
+
+  it('lit la clé en attente sans en créer', () => {
+    expect(cleVenteExistante()).toBeNull()
+    expect(sessionStorage.getItem('gd-vente-en-cours')).toBeNull()
+    const cle = cleVenteEnCours()
+    expect(cleVenteExistante()).toBe(cle)
+    oublierCleVente()
+    expect(cleVenteExistante()).toBeNull()
   })
 })

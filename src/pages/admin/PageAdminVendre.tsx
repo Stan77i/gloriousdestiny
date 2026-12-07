@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ReceiptText, Search, ShoppingBag, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { CHEMINS } from '@/app/router/chemins'
@@ -8,11 +8,14 @@ import { Saisie } from '@/components/ui/Champs'
 import { EtatErreur, EtatVide } from '@/components/ui/Etats'
 import { Modale } from '@/components/ui/Modale'
 import { calculerPanier, nombreArticles, SANS_REMISE } from '@/domain/caisse'
+import { useAuth } from '@/features/auth/useAuth'
 import { CarteArticle } from '@/features/ventes/CarteArticle'
+import { Encaissement } from '@/features/ventes/Encaissement'
 import { PanierVente } from '@/features/ventes/PanierVente'
 import { usePanierCaisse } from '@/features/ventes/panierCaisse'
 import { filtrerArticles } from '@/features/ventes/rechercheCaisse'
 import { useCatalogueCaisse } from '@/features/ventes/requetes'
+import { useEnvoiVente } from '@/features/ventes/useEnvoiVente'
 import { useTitreDocument } from '@/hooks/useTitreDocument'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { formaterFcfa } from '@/lib/format/montant'
@@ -29,6 +32,29 @@ export function PageAdminVendre() {
   const [recherche, setRecherche] = useState('')
   const rechercheDifferee = useDeferredValue(recherche)
   const [panierOuvert, setPanierOuvert] = useState(false)
+  const [encaissementOuvert, setEncaissementOuvert] = useState(false)
+  // Change à chaque nouvelle vente : la saisie de l'encaissement repart de zéro.
+  const [numeroVente, setNumeroVente] = useState(0)
+  const auth = useAuth()
+  const role = auth.statut === 'connecte' ? (auth.profil?.role ?? null) : null
+
+  const { vider } = panier
+  const surReussite = useCallback(() => {
+    vider()
+    setPanierOuvert(false)
+    setEncaissementOuvert(true)
+  }, [vider])
+  const envoi = useEnvoiVente({ surReussite, panierNonVide: panier.lignes.length > 0 })
+
+  function encaisser() {
+    setPanierOuvert(false)
+    setEncaissementOuvert(true)
+  }
+  function nouvelleVente() {
+    envoi.recommencer()
+    setNumeroVente((n) => n + 1)
+    setEncaissementOuvert(false)
+  }
 
   const { actualiser } = panier
   useEffect(() => {
@@ -143,27 +169,38 @@ export function PageAdminVendre() {
           className="sticky top-5 hidden rounded-panneau bg-carte p-5 shadow-panneau lg:block"
         >
           <h2 className="mb-4 text-[17px] font-semibold">Panier</h2>
-          <PanierVente panier={panier} />
+          <PanierVente panier={panier} onEncaisser={encaisser} />
         </aside>
       </div>
 
-      {/* Téléphone : barre du total au-dessus des onglets, ouvre le panier. */}
+      {/* Téléphone : barre du total au-dessus des onglets : le panier, et « Encaisser ». */}
       {n > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            setPanierOuvert(true)
-          }}
-          className="fixed inset-x-3 bottom-[calc(5.5rem+var(--zone-bas))] z-30 flex min-h-14 items-center gap-3 rounded-[20px] bg-encre px-4 text-left text-fond shadow-flottant lg:hidden"
-        >
-          <ShoppingBag aria-hidden="true" className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1 text-[15px] font-medium">
-            Panier · {n} article{n > 1 ? 's' : ''}
-          </span>
-          <span className="chiffres shrink-0 text-[17px] font-semibold">
-            {formaterFcfa(sousTotal)}
-          </span>
-        </button>
+        <div className="fixed inset-x-3 bottom-[calc(5.5rem+var(--zone-bas))] z-30 flex gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setPanierOuvert(true)
+            }}
+            className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[20px] bg-carte px-4 text-left text-encre shadow-flottant"
+          >
+            <ShoppingBag aria-hidden="true" className="size-5 shrink-0" />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block text-[13px] text-encre-3">
+                Panier · {n} article{n > 1 ? 's' : ''}
+              </span>
+              <span className="chiffres block text-[16px] font-semibold">
+                {formaterFcfa(sousTotal)}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={encaisser}
+            className="min-h-14 shrink-0 rounded-[20px] bg-encre px-5 text-[15px] font-semibold text-fond shadow-flottant"
+          >
+            Encaisser
+          </button>
+        </div>
       )}
       <Modale
         ouverte={panierOuvert}
@@ -173,7 +210,24 @@ export function PageAdminVendre() {
           setPanierOuvert(false)
         }}
       >
-        <PanierVente panier={panier} />
+        <PanierVente panier={panier} onEncaisser={encaisser} />
+      </Modale>
+      <Modale
+        ouverte={encaissementOuvert}
+        forme="tiroir"
+        titre="Encaissement"
+        onFermer={() => {
+          if (envoi.etat.phase === 'reussie') nouvelleVente()
+          else setEncaissementOuvert(false)
+        }}
+      >
+        <Encaissement
+          key={numeroVente}
+          panier={panier}
+          role={role}
+          envoi={envoi}
+          onNouvelleVente={nouvelleVente}
+        />
       </Modale>
     </section>
   )

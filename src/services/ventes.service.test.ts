@@ -8,6 +8,7 @@ import {
   nettoyerRecherche,
   obtenirVente,
   VENTES_PAR_PAGE,
+  venteParCle,
 } from './ventes.service'
 
 // Faux client Supabase : enregistre chaque appel, renvoie la réponse préparée.
@@ -18,7 +19,18 @@ const reponse: { rpc: { data: unknown; error: unknown }; table: Record<string, u
 }
 function constructeur(table: string) {
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'gte', 'lt', 'eq', 'in', 'or', 'order', 'range', 'limit']) {
+  for (const m of [
+    'select',
+    'gte',
+    'lt',
+    'eq',
+    'in',
+    'or',
+    'order',
+    'range',
+    'limit',
+    'maybeSingle',
+  ]) {
     b[m] = (...args: unknown[]) => {
       appels.push({ methode: `${table}.${m}`, args })
       return b
@@ -209,6 +221,37 @@ describe('enregistrement d’une vente', () => {
     )
     expect(e).toBeInstanceOf(ErreurApp)
     expect((e as ErreurApp).code).toBe('stock_insuffisant')
+  })
+})
+
+describe('vente retrouvée par sa clé d’idempotence', () => {
+  beforeEach(() => {
+    appels.length = 0
+  })
+
+  it('lit la table par la clé, puis la vente complète', async () => {
+    reponse.table['ventes'] = { data: { id: ID }, error: null }
+    reponse.rpc = { data: venteBase, error: null }
+    const v = await venteParCle('comptoir-abc12345')
+    expect(appels.map((a) => a.methode)).toEqual([
+      'ventes.select',
+      'ventes.eq',
+      'ventes.maybeSingle',
+      'rpc.obtenir_vente',
+    ])
+    expect(appels[1]?.args).toEqual(['cle_idempotence', 'comptoir-abc12345'])
+    expect(v?.reference).toBe('GD-V-2026-0001')
+  })
+
+  it('aucune vente avec cette clé : null, sans autre appel', async () => {
+    reponse.table['ventes'] = { data: null, error: null }
+    expect(await venteParCle('comptoir-abc12345')).toBeNull()
+    expect(appels.some((a) => a.methode.startsWith('rpc.'))).toBe(false)
+  })
+
+  it('erreur de lecture : traduite (l’appelant reste dans l’incertitude)', async () => {
+    reponse.table['ventes'] = { data: null, error: { message: 'Failed to fetch' } }
+    await expect(venteParCle('comptoir-abc12345')).rejects.toMatchObject({ code: 'reseau' })
   })
 })
 
