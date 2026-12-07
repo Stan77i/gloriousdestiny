@@ -3,7 +3,6 @@ import { CircleCheck, Plus, Search, Trash2, TriangleAlert, UserRound } from 'luc
 import { Link } from 'react-router'
 import { CHEMINS } from '@/app/router/chemins'
 import { Alerte } from '@/components/ui/Alerte'
-import { Badge } from '@/components/ui/Badge'
 import { Bouton } from '@/components/ui/Bouton'
 import { ChampMontant } from '@/components/ui/ChampMontant'
 import { Champ, Saisie, Selection } from '@/components/ui/Champs'
@@ -18,11 +17,9 @@ import {
   type ErreursVente,
   type Remise,
 } from '@/domain/caisse'
-import { STATUT_PAIEMENT } from '@/domain/libelles'
 import { peut, type Role } from '@/domain/roles'
 import { useModesActifs } from '@/features/commandes-admin/requetes'
 import { cx } from '@/lib/cx'
-import { formaterDateHeure } from '@/lib/format/date'
 import { formaterFcfa } from '@/lib/format/montant'
 import {
   longueurAttendue,
@@ -42,6 +39,7 @@ import {
   type PaiementSaisi,
 } from './encaissement'
 import type { PanierCaisse } from './panierCaisse'
+import { ActionsRecu, RecuVente } from './RecuVente'
 import { useClientesCaisse, usePlafondRemise } from './requetes'
 import type { useEnvoiVente } from './useEnvoiVente'
 
@@ -234,19 +232,13 @@ export function Encaissement({
 
   if (envoi.etat.phase === 'reussie') {
     const { vente, dejaEnregistree } = envoi.etat
-    const statut = STATUT_PAIEMENT[vente.statutPaiement]
     return (
       <div className="flex flex-col gap-5">
-        <div className="flex items-start gap-3">
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-7 shrink-0 text-succes" />
-          <div>
-            <p className="text-[19px] font-semibold" role="status">
-              Vente enregistrée
-            </p>
-            <p className="text-[15px] text-encre-2">
-              {vente.reference} · {formaterDateHeure(vente.date)}
-            </p>
-          </div>
+        <div className="flex items-center gap-3">
+          <CircleCheck aria-hidden="true" className="size-7 shrink-0 text-succes" />
+          <p className="text-[19px] font-semibold" role="status">
+            Vente enregistrée
+          </p>
         </div>
         {dejaEnregistree && (
           <Alerte ton="info" titre="Vente déjà enregistrée">
@@ -254,29 +246,18 @@ export function Encaissement({
             que la base a gardé.
           </Alerte>
         )}
-        <dl className="flex flex-col gap-2 rounded-[20px] bg-carte-2 p-4">
-          <Ligne libelle="Total" valeur={formaterFcfa(vente.total)} fort />
-          {vente.remise > 0 && (
-            <Ligne libelle="Remise" valeur={`− ${formaterFcfa(vente.remise)}`} />
-          )}
-          <Ligne libelle="Encaissé" valeur={formaterFcfa(vente.encaisse)} />
-          <Ligne
-            libelle="Reste à payer"
-            valeur={formaterFcfa(vente.reste)}
-            {...(vente.reste > 0 ? { ton: 'alerte' as const } : {})}
-          />
-          {!dejaEnregistree && monnaieEnvoyee > 0 && (
+        {!dejaEnregistree && monnaieEnvoyee > 0 && (
+          <dl className="rounded-[20px] bg-succes/10 p-4">
             <Ligne
               libelle="Monnaie à rendre"
               valeur={formaterFcfa(monnaieEnvoyee)}
               fort
               ton="succes"
             />
-          )}
-        </dl>
-        <p>
-          <Badge ton={statut.ton}>{statut.libelle}</Badge>
-        </p>
+          </dl>
+        )}
+        <RecuVente vente={vente} />
+        <ActionsRecu vente={vente} />
         <div className="flex flex-wrap gap-3">
           <Bouton onClick={onNouvelleVente}>Nouvelle vente</Bouton>
           <Link

@@ -24,6 +24,9 @@ vi.mock('@/services/caisse.service', async (original) => ({
 const ventes = vi.hoisted(() => ({
   enregistrerVente: vi.fn<(v: NouvelleVente, cle: string) => Promise<Vente>>(),
   venteParCle: vi.fn<(cle: string) => Promise<Vente | null>>(() => Promise.resolve(null)),
+  recuVente: vi.fn<(id: string) => Promise<string>>(() =>
+    Promise.resolve('GLORIOUS DESTINY\nReçu VTE-2612-0001'),
+  ),
 }))
 vi.mock('@/services/ventes.service', () => ventes)
 
@@ -413,6 +416,60 @@ describe('encaissement : paiements', () => {
       paiements: [{ mode: 'especes', montant: 5_000 }],
     })
     expect(await e.findByText('Payée en partie')).toBeInTheDocument()
+  })
+
+  it('après la vente, affiche le reçu de la base et son partage WhatsApp', async () => {
+    ventes.enregistrerVente.mockResolvedValue(
+      vente({
+        nomClientLibre: 'Mme Ekane',
+        encaisse: 5_000,
+        reste: 16_000,
+        statutPaiement: 'partiel',
+        lignes: [
+          {
+            id: 'l1',
+            position: 1,
+            type: 'produit',
+            varianteId: 'v1',
+            serviceId: null,
+            nom: 'Lace Glue · 38 ml',
+            quantite: 2,
+            prixCatalogue: 10_500,
+            prixUnitaire: 10_500,
+            totalLigne: 21_000,
+            remiseRepartie: 0,
+            net: 21_000,
+            quantiteRetournee: 0,
+          },
+        ],
+        paiements: [
+          {
+            id: 'p1',
+            sens: 'encaissement',
+            mode: 'especes',
+            modeLibelle: 'Espèces',
+            montant: 5_000,
+            reference: null,
+            recuLe: '2026-12-07T10:00:00Z',
+            annule: false,
+            motifAnnulation: null,
+          },
+        ],
+      }),
+    )
+    rendre()
+    await remplirEtOuvrir([/^Lace Glue/])
+    const e = within(encaissement())
+    fireEvent.click(e.getByRole('button', { name: 'Nom seulement' }))
+    fireEvent.change(e.getByLabelText(/Nom de la cliente/), { target: { value: 'Mme Ekane' } })
+    fireEvent.change(e.getByLabelText('Montant du paiement 1'), { target: { value: '5000' } })
+    fireEvent.click(confirmer())
+    const recu = within(await e.findByRole('article', { name: 'Reçu VTE-2612-0001' }))
+    expect(recu.getByText('Cliente : Mme Ekane')).toBeInTheDocument()
+    expect(recu.getByText('Reste à payer').nextSibling).toHaveTextContent(/16\s?000 FCFA/)
+    const lien = await e.findByRole('link', { name: /Envoyer par WhatsApp/ })
+    expect(lien.getAttribute('href')).toContain(encodeURIComponent('Reçu VTE-2612-0001'))
+    expect(ventes.recuVente).toHaveBeenCalledWith(vente().id)
   })
 
   it('plusieurs paiements : le nouveau prend le reste ; référence exigée selon le mode', async () => {

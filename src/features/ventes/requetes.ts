@@ -5,6 +5,7 @@ import {
   plafondRemise,
   termeRechercheCliente,
 } from '@/services/caisse.service'
+import { obtenirVente, recuVente } from '@/services/ventes.service'
 
 /**
  * Catalogue de la caisse, relu toutes les 30 s et au retour sur l'onglet : le stock vendu en
@@ -35,5 +36,24 @@ export function useClientesCaisse(texte: string) {
     queryFn: () => chercherClientesCaisse(terme),
     enabled: terme.length >= 2,
     staleTime: 30_000,
+  })
+}
+
+/** Une vente, telle que la base la résume (obtenir_vente). */
+export function useVente(id: string) {
+  return useQuery({
+    queryKey: ['admin', 'ventes', id],
+    queryFn: () => obtenirVente(id),
+    enabled: id !== '',
+  })
+}
+
+/** Texte du reçu rédigé par la base (recu_vente), pour WhatsApp et la copie. */
+export function useTexteRecu(id: string) {
+  return useQuery({
+    queryKey: ['admin', 'ventes', id, 'recu'],
+    queryFn: () => recuVente(id),
+    enabled: id !== '',
+    staleTime: 60_000,
   })
 }
