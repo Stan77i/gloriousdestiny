@@ -196,10 +196,89 @@ do $$ begin
 end $$;
 
 -- ===========================================================================
+-- Reste à encaisser : commande en ligne payée en partie, même règle que la boutique
+-- ===========================================================================
+-- Badge public avant la commande : baume 2 unités nettes (C, D ; B annulée) → sous le seuil de 3.
+reset role;
+set local role anon;
+do $$ begin
+  assert (select count(*) from public.meilleures_ventes() m
+          where m = (select produit_id from public.variantes where id = pg_temp.id('visible'))) = 0, 'baume : 2 unités, pas de badge';
+end $$;
+insert into ids select 'commande', (public.creer_commande(jsonb_build_object('cle_idempotence', 'cs-commande-partielle',
+  'cliente', jsonb_build_object('nom', 'Cliente en ligne caisse', 'telephone', '+237690002402'),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'), 'quartier', 'Akwa', 'point_de_repere', 'Pharmacie'),
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', pg_temp.id('visible'), 'quantite', 1)))) ->> 'id')::uuid;
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000024a1';
+insert into etat values ('accueil2', pg_temp.accueil());
+select public.confirmer_commande(pg_temp.id('commande'));
+do $$ begin
+  assert pg_temp.ecart('accueil2', '{ventes,a_encaisser_fcfa}')
+    = (select total_fcfa from public.commandes where id = pg_temp.id('commande')), 'commande confirmée non payée : tout son total';
+end $$;
+select public.ajouter_paiement(jsonb_build_object('commande_id', pg_temp.id('commande'),
+  'montant_fcfa', 1000, 'mode', 'wave', 'reference', 'CS-TX-1', 'cle_idempotence', 'cs-versement-partiel'));
+reset role;
+insert into ids select 'versement', id from public.paiements where cle_idempotence = 'cs-versement-partiel';
+set local role authenticated;
+do $$ begin
+  assert (select statut_paiement from public.commandes where id = pg_temp.id('commande')) = 'partiel', 'commande payée en partie';
+  -- Avant : une commande payée en partie disparaissait du reste à encaisser. Maintenant : son reste dû compte.
+  assert pg_temp.ecart('accueil2', '{ventes,a_encaisser_fcfa}')
+    = (select total_fcfa - 1000 from public.commandes where id = pg_temp.id('commande')), 'commande partielle : total − 1 000';
+  assert (pg_temp.accueil() #>> '{ventes,a_encaisser_fcfa}')::integer
+    = (pg_temp.e('accueil2') #>> '{ventes,a_encaisser_fcfa}')::integer
+      + (select total_fcfa - 1000 from public.commandes where id = pg_temp.id('commande')), 'boutique (C : 3 000) toujours comptée';
+end $$;
+
+-- Badge public : 2 unités en boutique + 1 en ligne = 3 → le baume (publié) devient « Meilleure vente ».
+-- Le sérum, non publié, n'apparaît jamais, même à 3 unités (2 nettes après retour + 1).
+select public.enregistrer_vente(jsonb_build_object('cle_idempotence', 'cs-vente-F',
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', pg_temp.id('cache'), 'quantite', 1)),
+  'paiements', jsonb_build_array(jsonb_build_object('mode', 'especes', 'montant_fcfa', 8000))));
+reset role;
+set local role anon;
+do $$ begin
+  assert (select count(*) from public.meilleures_ventes() m
+          where m = (select produit_id from public.variantes where id = pg_temp.id('visible'))) = 1, 'baume : badge (boutique + en ligne)';
+  assert (select count(*) from public.meilleures_ventes() m
+          where m = (select produit_id from public.variantes where id = pg_temp.id('cache'))) = 0, 'produit non publié : jamais de badge';
+  assert (select count(*) from public.meilleures_ventes()) <= 3, 'trois au plus';
+end $$;
+select pg_temp.attendre_erreur('select * from private.lignes_vendues', 'permission denied');
+select pg_temp.attendre_erreur('select * from private.restes_a_encaisser', 'permission denied');
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000024a1';
+-- Annulation du versement (pour l'inventaire ci-dessous) : la commande redevient due en entier.
+select public.annuler_paiement(pg_temp.id('versement'), 'Test caisse : annulation', 'cs-annulation-versement');
+do $$ begin
+  assert pg_temp.ecart('accueil2', '{ventes,a_encaisser_fcfa}')
+    = (select total_fcfa from public.commandes where id = pg_temp.id('commande')), 'versement annulé : total dû';
+end $$;
+
+-- ===========================================================================
 -- Une seule définition : les vues et la table des ventes concordent
 -- ===========================================================================
 reset role;
 do $$ begin
+  -- Badge : uniquement des identifiants de produits, aucune donnée financière.
+  assert pg_get_function_result('public.meilleures_ventes()'::regprocedure) = 'SETOF uuid', 'badge : identifiants seulement';
+  assert has_function_privilege('anon', 'public.meilleures_ventes()', 'execute'), 'badge public';
+  assert not has_table_privilege('anon', 'private.lignes_vendues', 'select')
+     and not has_table_privilege('authenticated', 'private.restes_a_encaisser', 'select'), 'vues internes fermées';
+  -- Reste à encaisser = ce que les fonctions de paiement considèrent comme dû :
+  -- reste nul ⇔ « payé », reste positif ⇔ « non payé » ou « partiel ».
+  assert not exists (
+    select 1 from private.restes_a_encaisser r
+    left join public.commandes o on r.source = 'en_ligne' and o.id = r.document_id
+    left join public.ventes v on r.source = 'boutique' and v.id = r.document_id
+    where r.du_fcfa > 0 and coalesce(o.statut_paiement, v.statut_paiement) in ('non_paye', 'partiel', 'paye')
+      and (r.reste_fcfa = 0) <> (coalesce(o.statut_paiement, v.statut_paiement) = 'paye')), 'reste = statut de paiement';
+  assert not exists (select 1 from private.restes_a_encaisser where reste_fcfa < 0 or reste_fcfa > du_fcfa), 'reste entre 0 et le dû';
+  assert (select reste_fcfa from private.restes_a_encaisser where document_id = pg_temp.id('venteC')) = 3000, 'vente C : 3 000';
   -- Net d'une vente = total − montant retourné (même arrondi que retourner_vente).
   assert not exists (
     select 1 from public.ventes v

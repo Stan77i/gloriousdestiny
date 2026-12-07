@@ -1,5 +1,6 @@
 -- Retour arrière de 20261209090000_caisse_prix_statistiques.sql.
--- Restaure à l'identique les définitions d'avant (vue_stock, tableau_stock, tableau de bord, analyse),
+-- Restaure à l'identique les définitions d'avant (vue_stock, tableau_stock, tableau de bord, analyse,
+-- meilleures_ventes),
 -- puis supprime articles_caisse et les vues de ventes. Aucune donnée n'est touchée.
 begin;
 
@@ -581,7 +582,29 @@ begin
 end;
 $$;
 
+create or replace function public.meilleures_ventes()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select v.produit_id
+  from public.commande_lignes l
+  join public.commandes c on c.id = l.commande_id
+  join public.variantes v on v.id = l.variante_id
+  join public.produits p on p.id = v.produit_id
+  where c.statut in ('confirmee', 'expediee', 'livree')
+    and c.created_at > now() - interval '90 days'
+    and p.publie and p.archive_at is null
+  group by v.produit_id
+  having sum(l.quantite - l.quantite_retournee) >= 3
+  order by sum(l.quantite - l.quantite_retournee) desc, v.produit_id
+  limit 3;
+$$;
+
 drop function public.articles_caisse();
+drop view private.restes_a_encaisser;
 drop view private.ventes_reconnues;
 drop view private.lignes_vendues;
 drop function private.net_apres_retours(integer, integer, integer);

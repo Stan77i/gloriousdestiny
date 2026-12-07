@@ -10,12 +10,14 @@
 --      répartie, avec le même arrondi que retourner_vente (private.net_apres_retours).
 --    • private.ventes_reconnues : les mêmes ventes, une ligne par commande ou par vente.
 --    Elles alimentent l'accueil (tableau_de_bord) et l'Analyse (analyse_produits).
--- 3. vue_stock et tableau_stock comptent les sorties « vente_comptoir » comme des ventes : leurs retours
+-- 3. Reste à encaisser : même règle en ligne et en boutique, paiements partiels compris
+--    (private.restes_a_encaisser). Badge public meilleures_ventes : ventes des deux canaux.
+-- 4. vue_stock et tableau_stock comptent les sorties « vente_comptoir » comme des ventes : leurs retours
 --    (mouvements « retour ») étaient déjà déduits, d'où des ventes sous-estimées, voire négatives.
 --
 -- Rien n'est supprimé ni modifié dans les données ; l'inventaire d'ouverture n'est pas touché.
 -- Les fonctions publiques gardent leur nom, leurs paramètres et leurs droits ; la seule clé ajoutée
--- au tableau de bord est « par_canal ». Retour arrière : supabase/rollback/20261209090000_caisse_prix_statistiques.down.sql.
+-- au tableau de bord est « par_canal » ; meilleures_ventes ne renvoie toujours que des identifiants. Retour arrière : supabase/rollback/20261209090000_caisse_prix_statistiques.down.sql.
 
 -- ---------------------------------------------------------------------------
 -- 1. Ventes reconnues : une seule définition
@@ -70,7 +72,37 @@ group by source, document_id, cliente_id, ville_id, instant;
 comment on view private.ventes_reconnues is
   'Une ligne par commande confirmée ou vente en boutique validée : chiffre d''affaires net des retours.';
 
-revoke all on private.lignes_vendues, private.ventes_reconnues from public, anon, authenticated;
+-- Reste à encaisser : une seule règle pour les deux canaux, celle qui fixe déjà le statut de paiement
+-- (private.recalculer_paiement_vente / recalculer_paiement_commande) :
+--   dû = total − retours ; reste = dû − encaissé net, jamais négatif ; paiements partiels compris.
+-- En ligne : commandes confirmées, expédiées ou livrées (comme avant). En boutique : ventes validées.
+create view private.restes_a_encaisser as
+select
+  'en_ligne'::text as source,
+  o.id as document_id,
+  d.du as du_fcfa,
+  coalesce(o.montant_encaisse_fcfa, 0) as encaisse_fcfa,
+  greatest(d.du - coalesce(o.montant_encaisse_fcfa, 0), 0) as reste_fcfa
+from public.commandes o
+cross join lateral (
+  select o.total_fcfa - coalesce((
+    select sum(cl.quantite_retournee * cl.prix_unitaire_snapshot_fcfa) from public.commande_lignes cl where cl.commande_id = o.id
+  ), 0)::integer as du
+) d
+where o.statut in ('confirmee', 'expediee', 'livree')
+union all
+select
+  'boutique'::text,
+  v.id,
+  v.total_fcfa - v.montant_retourne_fcfa,
+  v.encaisse_fcfa,
+  greatest(v.total_fcfa - v.montant_retourne_fcfa - v.encaisse_fcfa, 0)
+from public.ventes v
+where v.statut = 'validee';
+comment on view private.restes_a_encaisser is
+  'Reste dû par commande confirmée et par vente en boutique validée : dû − encaissé net, paiements partiels compris.';
+
+revoke all on private.lignes_vendues, private.ventes_reconnues, private.restes_a_encaisser from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 2. Articles de la caisse, au prix facturé
@@ -332,12 +364,8 @@ begin
           and (pa.recu_at at time zone v_tz)::date between p_du and p_au
       ),
       'a_encaisser_fcfa', (
-        select coalesce(sum(o.total_fcfa), 0) from public.commandes o
-        where o.statut in ('confirmee', 'expediee', 'livree') and o.statut_paiement = 'non_paye'
-      ) + (
-        -- Boutique : reste dû des ventes validées non soldées.
-        select coalesce(sum(v.total_fcfa - v.montant_retourne_fcfa - v.encaisse_fcfa), 0) from public.ventes v
-        where v.statut = 'validee' and v.statut_paiement in ('non_paye', 'partiel')
+        -- Tout ce qui reste dû, en ligne et en boutique, paiements partiels compris.
+        select coalesce(sum(r.reste_fcfa), 0) from private.restes_a_encaisser r
       )
     ),
 
@@ -543,7 +571,32 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5. Analyse : ventes en ligne et en boutique
+-- 5. Badge public « Meilleure vente » : ventes des deux canaux
+--    Mêmes règles qu'avant : produits publiés, 90 jours, retours déduits, au moins 3 unités, 3 au plus.
+--    Seuls les identifiants de produits sortent : jamais de quantité, de prix ni de chiffre d'affaires.
+--    Les ventes sont datées de leur confirmation (en ligne) ou de la vente (boutique).
+-- ---------------------------------------------------------------------------
+create or replace function public.meilleures_ventes()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select v.produit_id
+  from private.lignes_vendues l
+  join public.variantes v on v.id = l.variante_id
+  join public.produits p on p.id = v.produit_id
+  where l.instant > now() - interval '90 days'
+    and p.publie and p.archive_at is null
+  group by v.produit_id
+  having sum(l.quantite) >= 3
+  order by sum(l.quantite) desc, v.produit_id
+  limit 3;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6. Analyse : ventes en ligne et en boutique
 -- ---------------------------------------------------------------------------
 create or replace function private.analyse_produits_complete()
 returns jsonb

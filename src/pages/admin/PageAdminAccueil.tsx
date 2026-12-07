@@ -598,9 +598,10 @@ function Definitions() {
         </li>
         <li>
           <strong className="text-encre">Encaissé</strong> : les paiements des commandes et des
-          ventes en boutique, le jour de l’encaissement, remboursements déduits. « Reste à encaisser
-          » : commandes confirmées pas encore payées et ventes en boutique pas encore soldées,
-          toutes dates confondues.
+          ventes en boutique, le jour de l’encaissement, remboursements déduits.{' '}
+          <strong className="text-encre">Reste à encaisser</strong> : tout ce qui reste dû sur les
+          commandes confirmées et les ventes en boutique, paiements partiels compris, toutes dates
+          confondues.
         </li>
         <li>
           <strong className="text-encre">Comparaison</strong> : la même durée, juste avant la
