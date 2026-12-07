@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vérifie que les retours arrière de la phase 1 et du lot 2.0 ramènent exactement au schéma d'avant,
+# Vérifie que les retours arrière de la phase 1, du lot 2.0 et du lot 2.1 ramènent exactement au schéma d'avant,
 # que les anciens tests passent sur ce schéma, puis que les migrations se réappliquent.
 # Prérequis : PostgreSQL 16+ local (comme scripts/test-db.sh).
 set -euo pipefail
@@ -9,6 +9,7 @@ WORK="$(mktemp -d)"
 PORT="${PGPORT_TEST:-54332}"
 PHASE='20261206100'
 LOT20='20261207090000' # lot 2.0 (encaissements), appliqué après la phase 1
+LOT21='20261208090000' # lot 2.1 (inventaire d'ouverture)
 cleanup() { "$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 if [ "$(id -u)" = "0" ]; then RUN=(runuser -u postgres --); chown -R postgres "$WORK"; else RUN=(); fi
@@ -32,13 +33,13 @@ for db in avant cycle; do
   base "$db" -f "$ROOT/supabase/tests/local_supabase_stubs.sql"
 done
 for f in "$ROOT"/supabase/migrations/*.sql; do
-  case "$(basename "$f")" in $PHASE*|$LOT20*) ;; *) base avant -f "$f" ;; esac
+  case "$(basename "$f")" in $PHASE*|$LOT20*|$LOT21*) ;; *) base avant -f "$f" ;; esac
   base cycle -f "$f"
 done
 for db in avant cycle; do base "$db" -f "$ROOT/supabase/seed.sql" >/dev/null; done
 
 echo "retour arrière (ordre inverse)"
-for f in $(ls "$ROOT"/supabase/rollback/$PHASE*.down.sql "$ROOT"/supabase/rollback/$LOT20*.down.sql | sort -r); do echo "  $(basename "$f")"; base cycle -f "$f" 2>&1 | grep -v NOTICE || true; done
+for f in $(ls "$ROOT"/supabase/rollback/$PHASE*.down.sql "$ROOT"/supabase/rollback/$LOT20*.down.sql "$ROOT"/supabase/rollback/$LOT21*.down.sql | sort -r); do echo "  $(basename "$f")"; base cycle -f "$f" 2>&1 | grep -v NOTICE || true; done
 if diff <(schema avant) <(schema cycle) > "$WORK/diff"; then
   echo " SCHÉMA IDENTIQUE À CELUI D'AVANT LA PHASE 1"
 else
@@ -49,7 +50,7 @@ lancer() { # Lance un fichier de test et échoue s'il n'affiche pas son message 
   echo "$sortie" | grep -E 'PASSÉS' || { echo " ECHEC : $1" >&2; exit 1; }
 }
 for t in "$ROOT"/supabase/tests/*.test.sql; do
-  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql|valorisation_differee.test.sql|encaissements_commandes.test.sql) continue ;; esac  # tests de la phase 1 et du lot 2.0
+  case "$(basename "$t")" in fondation_commerciale.test.sql|verification_phase1.test.sql|rapprochement_financier.test.sql|valorisation_differee.test.sql|encaissements_commandes.test.sql|inventaire_ouverture.test.sql) continue ;; esac  # tests de la phase 1 et des lots 2.x
   # Tests dont les règles ont changé avec la phase 1 (valeur du stock masquée au rôle ventes, coûts d'achat
   # interdits au rôle stock) : on rejoue leur version d'origine, tirée de git.
   case "$(basename "$t")" in tableau_de_bord.test.sql|stock.test.sql)
@@ -61,8 +62,8 @@ for t in "$ROOT"/supabase/tests/*.test.sql; do
 done
 rm -f "$ROOT/supabase/tests/.avant_phase1.sql"
 
-echo "réapplication de la phase 1 et du lot 2.0"
-for f in "$ROOT"/supabase/migrations/$PHASE*.sql "$ROOT"/supabase/migrations/$LOT20*.sql; do base cycle -f "$f"; done
+echo "réapplication de la phase 1 et des lots 2.0 et 2.1"
+for f in "$ROOT"/supabase/migrations/$PHASE*.sql "$ROOT"/supabase/migrations/$LOT20*.sql "$ROOT"/supabase/migrations/$LOT21*.sql; do base cycle -f "$f"; done
 for t in "$ROOT"/supabase/tests/*.test.sql; do lancer "$t"; done
 
 echo "lot 2.0 seul : retour arrière avec des versements enregistrés, puis réapplication"
@@ -124,6 +125,55 @@ else
   echo " ECHEC : le schéma diffère après réapplication du lot 2.0" >&2; head -40 "$WORK/diff" >&2; exit 1
 fi
 for t in "$ROOT"/supabase/tests/*.test.sql; do lancer "$t"; done
+base cycle -f "$ROOT/supabase/rollback/${LOT20}_lot_2_0_encaissements.down.sql" 2>&1 | grep -v NOTICE || true
+
+echo "lot 2.1 seul : retour arrière (avec une séance d'inventaire réelle), puis réapplication"
+base cycle -f "$ROOT"/supabase/migrations/${LOT20}_lot_2_0_encaissements.sql
+base postgres -c "create database sanslot21"
+base sanslot21 -f "$ROOT/supabase/tests/local_supabase_stubs.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  case "$(basename "$f")" in $LOT21*) ;; *) base sanslot21 -f "$f" ;; esac
+done
+base sanslot21 -f "$ROOT/supabase/seed.sql" >/dev/null
+schema cycle > "$WORK/schema_lot21"
+base cycle -f "$ROOT/supabase/rollback/${LOT21}_lot_2_1_inventaire_ouverture.down.sql" 2>&1 | grep -v NOTICE || true
+if diff <(schema sanslot21) <(schema cycle) > "$WORK/diff"; then
+  echo " SCHÉMA IDENTIQUE À CELUI D'AVANT LE LOT 2.1"
+else
+  echo " ECHEC : le schéma diffère après retour arrière du lot 2.1" >&2; head -40 "$WORK/diff" >&2; exit 1
+fi
+base cycle -f "$ROOT"/supabase/migrations/${LOT21}_lot_2_1_inventaire_ouverture.sql
+if diff "$WORK/schema_lot21" <(schema cycle) > "$WORK/diff"; then
+  echo " LOT 2.1 RÉAPPLIQUÉ : SCHÉMA IDENTIQUE"
+else
+  echo " ECHEC : le schéma diffère après réapplication du lot 2.1" >&2; head -40 "$WORK/diff" >&2; exit 1
+fi
+# Avec une séance (base « donnees ») : mouvements, stock et coûts conservés, séance archivée, réapplication possible.
+base donnees >/dev/null <<'SQL'
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000020b1';
+select public.annuler_commande(id, 'Retour arrière : avant inventaire') from public.commandes where statut in ('nouvelle', 'confirmee');
+select public.ouvrir_inventaire_ouverture('rb-lot21-ouverture');
+select public.saisir_inventaire_ouverture(jsonb_build_object('variante_id', (select id from public.variantes where sku = 'GD-LG-60'),
+  'quantite', 3, 'cout_unitaire_fcfa', 2500, 'cle_idempotence', 'rb-lot21-saisie'));
+SQL
+stock_l21() { base donnees -t -A -c "select (select count(*) || ':' || md5(string_agg(m.id || '/' || m.delta_physique || '/' || coalesce(m.motif, ''), '' order by m.id)) from public.mouvements_stock m)
+  || '|' || (select md5(string_agg(s.variante_id || '/' || s.physique || '/' || s.reserve, '' order by s.variante_id)) from public.stocks s)
+  || '|' || (select count(*) || ':' || coalesce(sum(cout_moyen_fcfa), 0) from public.couts_variantes where cout_moyen_fcfa is not null)"; }
+s_avant=$(stock_l21)
+base donnees -f "$ROOT/supabase/rollback/${LOT21}_lot_2_1_inventaire_ouverture.down.sql" 2>&1 | grep -v NOTICE || true
+archive=$(base donnees -t -A -c "select n.nspname || ':' || (select count(*) from pg_class c where c.relnamespace = n.oid and c.relkind = 'r')
+  from pg_namespace n where n.nspname like 'archive_lot21_%'")
+lignes=$(base donnees -t -A -c "select count(*) from ${archive%%:*}.inventaire_ouverture_saisies")
+if [ "$(stock_l21)" = "$s_avant" ] && [ "${archive##*:}" = 3 ] && [ "$lignes" = 1 ]; then
+  echo " LOT 2.1 : RETOUR ARRIÈRE SANS PERTE (mouvements, stock et coûts inchangés ; séance archivée dans ${archive%%:*})"
+else
+  echo " ECHEC retour arrière lot 2.1 avec données : archive=$archive saisies=$lignes" >&2; exit 1
+fi
+base donnees -f "$ROOT"/supabase/migrations/${LOT21}_lot_2_1_inventaire_ouverture.sql
+[ "$(stock_l21)" = "$s_avant" ] && echo " LOT 2.1 RÉAPPLIQUÉ SUR UNE BASE CONTENANT UN INVENTAIRE ARCHIVÉ" || { echo " ECHEC réapplication lot 2.1 avec données" >&2; exit 1; }
+for t in "$ROOT"/supabase/tests/*.test.sql; do lancer "$t"; done
+base cycle -f "$ROOT/supabase/rollback/${LOT21}_lot_2_1_inventaire_ouverture.down.sql" 2>&1 | grep -v NOTICE || true
 base cycle -f "$ROOT/supabase/rollback/${LOT20}_lot_2_0_encaissements.down.sql" 2>&1 | grep -v NOTICE || true
 
 echo "avec des données réelles : ventes archivées, jamais supprimées ; retour des contraintes refusé"

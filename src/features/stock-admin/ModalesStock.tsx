@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth/useAuth'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import type { Fournisseur, LigneStock } from '@/services/stock.service'
 import { signe } from './libelles'
+import { useArticlesACompter } from './inventaireOuverture'
 import { useEnregistrerFournisseur, useFournisseurs, useOperationStock } from './requetes'
 
 const entier = (v: string) => {
@@ -309,6 +310,7 @@ export function ModaleReception({
   const [cle] = useState(() => `reception-${crypto.randomUUID()}`)
   const [fournisseurId, setFournisseurId] = useState('')
   const [reference, setReference] = useState('')
+  const aCompter = useArticlesACompter().data
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => [
     { cle: crypto.randomUUID(), varianteId: initiale ?? '', quantite: '', cout: '' },
   ])
@@ -420,9 +422,14 @@ export function ModaleReception({
                   >
                     <option value="">Produit…</option>
                     {stock.map((s) => (
-                      <option key={s.varianteId} value={s.varianteId}>
+                      <option
+                        key={s.varianteId}
+                        value={s.varianteId}
+                        disabled={aCompter?.has(s.varianteId) ?? false}
+                      >
                         {s.produit}
                         {s.libelle !== 'Format standard' ? ` · ${s.libelle}` : ''}
+                        {aCompter?.has(s.varianteId) ? ' — en cours d’inventaire' : ''}
                       </option>
                     ))}
                   </Selection>

@@ -215,3 +215,103 @@ else
   echo " ECHEC concurrence versements : double=$double wave=$wave dépassement=$depasse reçu=$total2" >&2
   exit 1
 fi
+
+# Lot 2.1 — Inventaire d'ouverture (en dernier : il remet tout le stock à zéro).
+# Une commande pendant l'ouverture : jamais les deux (commande acceptée ET stock remis à zéro sous sa réservation).
+# Deux ouvertures simultanées (deux appareils) : une seule séance, une seule remise à zéro par article.
+"${PSQL[@]}" >/dev/null <<'SQL'
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000c0c2', 'proprietaire-course@test.local') on conflict do nothing;
+insert into public.profiles (id, nom, role) values ('00000000-0000-0000-0000-00000000c0c2', 'Propriétaire', 'owner') on conflict do nothing;
+insert into public.produits (sku, slug, nom, categorie_id, type, prix_fcfa, publie)
+select 'TEST-INVENTAIRE', 'test-inventaire', 'Produit test inventaire', id, 'produit', 1000, true
+from public.categories where slug = 'coiffage';
+insert into public.variantes (produit_id, sku, libelle)
+select id, 'TEST-INVENTAIRE-1', 'Unique' from public.produits where sku = 'TEST-INVENTAIRE';
+select private.appliquer_mouvement_stock(id, 'entree', 2, 0, 'manuel', null, null, 'test-entree-inventaire')
+from public.variantes where sku = 'TEST-INVENTAIRE-1';
+-- Les commandes des tests précédents sont annulées : l'inventaire exige qu'aucune ne soit en cours.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c2';
+select public.annuler_commande(id, 'Test : avant inventaire') from public.commandes where statut in ('nouvelle', 'confirmee');
+SQL
+ouvrir() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c2';
+select 'OUVERT-' || (public.ouvrir_inventaire_ouverture('$1') ->> 'etat');
+SQL
+}
+commander_inventaire() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role anon;
+select public.creer_commande(jsonb_build_object('cle_idempotence', 'test-concurrence-inventaire',
+  'cliente', jsonb_build_object('nom', 'Cliente inventaire', 'telephone', '+237690000990'),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'), 'quartier', 'Akwa', 'point_de_repere', 'Rond-point'),
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select id from public.variantes where sku = 'TEST-INVENTAIRE-1'), 'quantite', 1)))) ->> 'reference';
+SQL
+}
+commander_inventaire > /tmp/gd-inventaire-1 & ouvrir test-ouverture-course-1 > /tmp/gd-inventaire-2 & wait
+commande=$(grep -cE '^GD-' /tmp/gd-inventaire-1 || true)
+ouverte=$(grep -c '^OUVERT-en_cours' /tmp/gd-inventaire-2 || true)
+etat=$("${PSQL[@]}" -t -A -c "select physique || '/' || reserve from public.stocks s join public.variantes v on v.id = s.variante_id where v.sku = 'TEST-INVENTAIRE-1'")
+attendu=$([ "$ouverte" = 1 ] && echo "0/0" || echo "2/1")
+if [ $((commande + ouverte)) = 1 ] && [ "$etat" = "$attendu" ]; then
+  premier="commande=$commande, ouverture=$ouverte, stock $etat"
+else
+  echo " ECHEC concurrence inventaire/commande : commande=$commande ouverture=$ouverte stock=$etat" >&2
+  cat /tmp/gd-inventaire-1 /tmp/gd-inventaire-2 >&2; exit 1
+fi
+if [ "$commande" = 1 ]; then # la commande est passée d'abord : on l'annule, comme l'exige l'ouverture
+  "${PSQL[@]}" >/dev/null <<'SQL'
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c2';
+select public.annuler_commande(id, 'Test : avant inventaire') from public.commandes where cle_idempotence = 'test-concurrence-inventaire';
+SQL
+fi
+ouvrir test-ouverture-course-2 > /tmp/gd-inventaire-3 & ouvrir test-ouverture-course-3 > /tmp/gd-inventaire-4 & wait
+seances=$("${PSQL[@]}" -t -A -c "select count(*) from public.inventaire_ouverture")
+doubles=$("${PSQL[@]}" -t -A -c "select count(*) from (select variante_id from public.mouvements_stock
+  where cle_idempotence like 'inv-ouverture-zero:%' group by 1 having count(*) > 1) x")
+reste=$("${PSQL[@]}" -t -A -c "select coalesce(sum(physique), 0) from public.stocks")
+ok=$(cat /tmp/gd-inventaire-3 /tmp/gd-inventaire-4 | grep -c '^OUVERT-en_cours' || true)
+rm -f /tmp/gd-inventaire-[1-4]
+if [ "$seances" = 1 ] && [ "$doubles" = 0 ] && [ "$reste" = 0 ] && [ "$ok" = 2 ]; then
+  echo " TEST CONCURRENCE INVENTAIRE D'OUVERTURE PASSÉ ($premier ; 2 ouvertures simultanées → 1 séance, 0 double remise à zéro, stock $reste)"
+else
+  echo " ECHEC concurrence inventaire : séances=$seances doubles=$doubles reste=$reste ouvertures=$ok" >&2
+  exit 1
+fi
+
+# Lot 2.1 — pendant la séance : saisie du comptage et commande du même article au même instant.
+# Soit la commande passe avant (article non compté : refusée), soit après (article compté : acceptée) ;
+# jamais une réservation au-delà du stock compté, jamais de stock inventé.
+saisir_inventaire() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000c0c2';
+select 'COMPTE-' || (public.saisir_inventaire_ouverture(jsonb_build_object('variante_id',
+  (select id from public.variantes where sku = 'TEST-INVENTAIRE-1'), 'quantite', 2, 'cle_idempotence', 'test-saisie-course')) ->> 'statut');
+SQL
+}
+commander_pendant() {
+  "${PSQL[@]}" -t -A <<SQL 2>&1 || true
+set role anon;
+select public.creer_commande(jsonb_build_object('cle_idempotence', 'test-concurrence-saisie',
+  'cliente', jsonb_build_object('nom', 'Cliente pendant inventaire', 'telephone', '+237690000991'),
+  'adresse', jsonb_build_object('ville_id', (select id from public.villes where nom = 'Douala'), 'quartier', 'Akwa', 'point_de_repere', 'Rond-point'),
+  'lignes', jsonb_build_array(jsonb_build_object('variante_id', (select id from public.variantes where sku = 'TEST-INVENTAIRE-1'), 'quantite', 1)))) ->> 'reference';
+SQL
+}
+commander_pendant > /tmp/gd-inventaire-5 & saisir_inventaire > /tmp/gd-inventaire-6 & wait
+commande=$(grep -cE '^GD-' /tmp/gd-inventaire-5 || true)
+refus=$(grep -c 'STOCK_INSUFFISANT' /tmp/gd-inventaire-5 || true)
+compte=$(grep -c '^COMPTE-inventorie' /tmp/gd-inventaire-6 || true)
+etat=$("${PSQL[@]}" -t -A -c "select physique || '/' || reserve from public.stocks s join public.variantes v on v.id = s.variante_id where v.sku = 'TEST-INVENTAIRE-1'")
+attendu=$([ "$commande" = 1 ] && echo "2/1" || echo "2/0")
+if [ "$compte" = 1 ] && [ $((commande + refus)) = 1 ] && [ "$etat" = "$attendu" ]; then
+  echo " TEST CONCURRENCE SAISIE/COMMANDE PENDANT L'INVENTAIRE PASSÉ (saisie=$compte, commande=$commande, refus=$refus, stock $etat)"
+else
+  echo " ECHEC concurrence saisie/commande : saisie=$compte commande=$commande refus=$refus stock=$etat" >&2
+  cat /tmp/gd-inventaire-5 /tmp/gd-inventaire-6 >&2; exit 1
+fi
+rm -f /tmp/gd-inventaire-[5-6]

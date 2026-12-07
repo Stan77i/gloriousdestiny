@@ -220,6 +220,21 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            // Inventaire d'ouverture (lot 2.1) : propriétaire et administration seulement.
+            path: 'stock/ouverture',
+            lazy: async () => {
+              const { PageAdminInventaireOuverture } =
+                await import('@/pages/admin/PageAdminInventaireOuverture')
+              return {
+                element: (
+                  <RequireStaff roles={[]}>
+                    <PageAdminInventaireOuverture />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
             path: 'analyse',
             lazy: async () => {
               const { PageAdminAnalyse } = await import('@/pages/admin/PageAdminAnalyse')

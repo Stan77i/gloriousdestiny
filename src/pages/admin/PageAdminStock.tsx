@@ -31,6 +31,8 @@ import {
 import { FicheArticle } from '@/features/stock-admin/FicheArticle'
 import { ModaleNouveauProduit } from '@/features/stock-admin/ModaleNouveauProduit'
 import { VueTableauStock } from '@/features/stock-admin/VueTableauStock'
+import { useArticlesACompter } from '@/features/stock-admin/inventaireOuverture'
+import { Alerte } from '@/components/ui/Alerte'
 import {
   useCategories,
   useFournisseurs,
@@ -38,7 +40,10 @@ import {
   useReceptions,
   useStock,
 } from '@/features/stock-admin/requetes'
+import { aRole } from '@/domain/roles'
+import { useAuth } from '@/features/auth/useAuth'
 import { useTitreDocument } from '@/hooks/useTitreDocument'
+import { classesBouton } from '@/components/ui/classesBouton'
 import { cx } from '@/lib/cx'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { formaterDate, formaterDateHeure } from '@/lib/format/date'
@@ -103,6 +108,9 @@ function VueInventaire({
   ouvrir: (m: ModaleOuverte) => void
 }) {
   const [filtre, setFiltre] = useState<'tous' | 'alertes'>('tous')
+  // Inventaire d'ouverture en cours : les articles pas encore comptés ne se modifient pas ici (la base refuse aussi).
+  const aCompter = useArticlesACompter().data
+  const bloque = (id: string) => aCompter?.has(id) ?? false
   const [recherche, setRecherche] = useState('')
   const [categorie, setCategorie] = useState('')
   const categories = useCategories()
@@ -134,6 +142,11 @@ function VueInventaire({
             {nomArticle(l)}
             {l.verrouille && <Lock aria-label="verrouillé" className="text-encre-3" />}
           </span>
+          {bloque(l.varianteId) && (
+            <Badge ton="info" className="mt-1">
+              En cours d’inventaire
+            </Badge>
+          )}
           <span className="chiffres text-[13px] font-normal text-encre-3">
             {l.categorie} · {l.sku}
             {!l.publie && ' · non publié'}
@@ -187,6 +200,7 @@ function VueInventaire({
           <BoutonIcone
             libelle={`Réception de ${l.produit}`}
             variante="fantome"
+            disabled={bloque(l.varianteId)}
             onClick={() => {
               ouvrir({ type: 'reception', initiale: l.varianteId })
             }}
@@ -196,7 +210,7 @@ function VueInventaire({
           <BoutonIcone
             libelle={`Perte sur ${l.produit}`}
             variante="fantome"
-            disabled={l.verrouille || l.physique - l.reserve <= 0}
+            disabled={bloque(l.varianteId) || l.verrouille || l.physique - l.reserve <= 0}
             onClick={() => {
               ouvrir({ type: 'perte', ligne: l })
             }}
@@ -206,7 +220,7 @@ function VueInventaire({
           <BoutonIcone
             libelle={`Comptage de ${l.produit}`}
             variante="fantome"
-            disabled={l.verrouille}
+            disabled={bloque(l.varianteId) || l.verrouille}
             onClick={() => {
               ouvrir({ type: 'inventaire', ligne: l })
             }}
@@ -229,6 +243,12 @@ function VueInventaire({
 
   return (
     <div className="flex flex-col gap-5">
+      {aCompter && aCompter.size > 0 && (
+        <Alerte ton="info" titre="Inventaire d’ouverture en cours">
+          {aCompter.size} article(s) en cours d’inventaire : leurs quantités se modifient uniquement
+          depuis l’écran Inventaire d’ouverture, jusqu’à leur comptage.
+        </Alerte>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TuileChiffre
           fond="menthe"
@@ -725,6 +745,8 @@ function VueFournisseurs({ ouvrir }: { ouvrir: (m: ModaleOuverte) => void }) {
 /** Module stock : inventaire en temps réel, journal, réceptions, fournisseurs. */
 export function PageAdminStock() {
   useTitreDocument('Stock')
+  const auth = useAuth()
+  const admin = aRole(auth.statut === 'connecte' ? (auth.profil?.role ?? null) : null, [])
   const [params, setParams] = useSearchParams()
   const brut = params.get('vue')
   const vue: Vue = VUES.includes(brut as Vue) ? (brut as Vue) : 'tableau'
@@ -771,7 +793,15 @@ export function PageAdminStock() {
 
   return (
     <section className="flex flex-col gap-6">
-      <h1 className="text-[28px] font-semibold">Stock</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[28px] font-semibold">Stock</h1>
+        {admin && (
+          <Link to="/admin/stock/ouverture" className={classesBouton('secondaire', 'petit')}>
+            <ClipboardCheck aria-hidden="true" />
+            Inventaire d’ouverture
+          </Link>
+        )}
+      </div>
       <Onglets
         libelle="Vues du stock"
         onglets={onglets}

@@ -1152,6 +1152,176 @@ export type Database = {
           },
         ]
       }
+      inventaire_ouverture: {
+        Row: {
+          cle_idempotence: string
+          cloture_at: string | null
+          cloture_par: string | null
+          id: number
+          motif_reouverture: string | null
+          ouvert_at: string
+          ouvert_par: string | null
+          reouvert_at: string | null
+          reouvert_par: string | null
+          reouvertures: number
+          statut: string
+          unites_provisoires: number
+          variantes: number
+        }
+        ComputedFields: never
+        Insert: {
+          cle_idempotence: string
+          cloture_at?: string | null
+          cloture_par?: string | null
+          id?: number
+          motif_reouverture?: string | null
+          ouvert_at?: string
+          ouvert_par?: string | null
+          reouvert_at?: string | null
+          reouvert_par?: string | null
+          reouvertures?: number
+          statut?: string
+          unites_provisoires: number
+          variantes: number
+        }
+        Update: {
+          cle_idempotence?: string
+          cloture_at?: string | null
+          cloture_par?: string | null
+          id?: number
+          motif_reouverture?: string | null
+          ouvert_at?: string
+          ouvert_par?: string | null
+          reouvert_at?: string | null
+          reouvert_par?: string | null
+          reouvertures?: number
+          statut?: string
+          unites_provisoires?: number
+          variantes?: number
+        }
+        Relationships: []
+      }
+      inventaire_ouverture_lignes: {
+        Row: {
+          compte_at: string | null
+          compte_par: string | null
+          created_at: string
+          dernier_mouvement_id: number | null
+          id: number
+          mouvement_remise_zero: number | null
+          quantite_comptee: number | null
+          statut: string
+          stock_provisoire: number
+          variante_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          compte_at?: string | null
+          compte_par?: string | null
+          created_at?: string
+          dernier_mouvement_id?: number | null
+          id?: never
+          mouvement_remise_zero?: number | null
+          quantite_comptee?: number | null
+          statut?: never
+          stock_provisoire: number
+          variante_id: string
+        }
+        Update: {
+          compte_at?: string | null
+          compte_par?: string | null
+          created_at?: string
+          dernier_mouvement_id?: number | null
+          id?: never
+          mouvement_remise_zero?: number | null
+          quantite_comptee?: number | null
+          statut?: never
+          stock_provisoire?: number
+          variante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventaire_ouverture_lignes_mouvement_remise_zero_fkey"
+            columns: ["mouvement_remise_zero"]
+            isOneToOne: false
+            referencedRelation: "mouvements_stock"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventaire_ouverture_lignes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: true
+            referencedRelation: "variantes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventaire_ouverture_lignes_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: true
+            referencedRelation: "vue_stock"
+            referencedColumns: ["variante_id"]
+          },
+        ]
+      }
+      inventaire_ouverture_saisies: {
+        Row: {
+          auteur_id: string | null
+          cle_idempotence: string
+          cout_saisi: boolean
+          created_at: string
+          id: number
+          mouvement_id: number | null
+          physique_avant: number
+          quantite_comptee: number
+          variante_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auteur_id?: string | null
+          cle_idempotence: string
+          cout_saisi?: boolean
+          created_at?: string
+          id?: never
+          mouvement_id?: number | null
+          physique_avant: number
+          quantite_comptee: number
+          variante_id: string
+        }
+        Update: {
+          auteur_id?: string | null
+          cle_idempotence?: string
+          cout_saisi?: boolean
+          created_at?: string
+          id?: never
+          mouvement_id?: number | null
+          physique_avant?: number
+          quantite_comptee?: number
+          variante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventaire_ouverture_saisies_mouvement_id_fkey"
+            columns: ["mouvement_id"]
+            isOneToOne: false
+            referencedRelation: "mouvements_stock"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventaire_ouverture_saisies_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "variantes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventaire_ouverture_saisies_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "vue_stock"
+            referencedColumns: ["variante_id"]
+          },
+        ]
+      }
       livraisons: {
         Row: {
           adresse: string | null
@@ -2672,6 +2842,10 @@ export type Database = {
       }
       carte_activite: { Args: { p_au: string; p_du: string }; Returns: Json }
       carte_publique: { Args: Record<PropertyKey, never>; Returns: Json }
+      cloturer_inventaire_ouverture: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       cloturer_rendez_vous: {
         Args: { p_id: string; p_issue: string }
         Returns: Json
@@ -2782,6 +2956,15 @@ export type Database = {
         Returns: undefined
       }
       historique_reglages: { Args: { p_variante_id: string }; Returns: Json }
+      inventaire_en_cours: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      inventaire_ouverture: { Args: Record<PropertyKey, never>; Returns: Json }
+      inventaire_ouverture_a_compter: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       lister_receptions: { Args: { p_limite?: number }; Returns: Json }
       livrer_commande: { Args: { p_id: string }; Returns: Json }
       marquer_alerte_prevenue: { Args: { p_id: string }; Returns: undefined }
@@ -2795,6 +2978,10 @@ export type Database = {
       message_whatsapp_commande: { Args: { p_id: string }; Returns: string }
       modifier_article: { Args: { p: Json }; Returns: undefined }
       obtenir_vente: { Args: { p_id: string }; Returns: Json }
+      ouvrir_inventaire_ouverture: {
+        Args: { p_cle_idempotence: string }
+        Returns: Json
+      }
       paiements_commande: { Args: { p_id: string }; Returns: Json }
       prestations_tres_demandees: {
         Args: Record<PropertyKey, never>
@@ -2835,7 +3022,9 @@ export type Database = {
         Returns: Json
       }
       retourner_vente: { Args: { p_retour: Json }; Returns: Json }
+      rouvrir_inventaire_ouverture: { Args: { p_motif: string }; Returns: Json }
       rouvrir_journee: { Args: { p_date: string }; Returns: undefined }
+      saisir_inventaire_ouverture: { Args: { p: Json }; Returns: Json }
       signaler_ouverture_whatsapp: {
         Args: { p_reference: string; p_telephone: string }
         Returns: boolean

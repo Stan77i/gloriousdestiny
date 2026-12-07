@@ -12,6 +12,7 @@ import { formaterDateHeure } from '@/lib/format/date'
 import { formaterFcfa } from '@/lib/format/montant'
 import type { LigneStock } from '@/services/stock.service'
 import { TYPE_MOUVEMENT, signe } from './libelles'
+import { useArticlesACompter } from './inventaireOuverture'
 import {
   useCategories,
   useDeverrouillages,
@@ -72,8 +73,10 @@ export function FicheArticle({
   actions: ActionsFiche
 }) {
   const stock = useStock()
+  const aCompter = useArticlesACompter().data
   const ligne = stock.data?.find((l) => l.varianteId === varianteId)
   if (!ligne) return null
+  const enInventaire = aCompter?.has(ligne.varianteId) ?? false
   return (
     <Modale
       ouverte
@@ -87,7 +90,14 @@ export function FicheArticle({
       <div className="flex flex-col gap-6">
         <Quantites ligne={ligne} />
         <Verrou ligne={ligne} luLe={stock.dataUpdatedAt} onExpire={() => void stock.refetch()} />
-        <Ajustement ligne={ligne} actions={actions} />
+        {enInventaire ? (
+          // Inventaire d'ouverture : aucune modification de quantité ici (la base la refuse aussi).
+          <Alerte ton="info" titre="Article en cours d’inventaire.">
+            Effectuez les modifications depuis l’écran Inventaire d’ouverture.
+          </Alerte>
+        ) : (
+          <Ajustement ligne={ligne} actions={actions} />
+        )}
         <Article ligne={ligne} />
         <NouveauFormat ligne={ligne} />
         <Historique varianteId={ligne.varianteId} />

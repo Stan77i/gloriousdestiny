@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { CHEMINS } from '@/app/router/chemins'
 import { BandeauHorsLigne } from '@/components/feedback/BandeauHorsLigne'
+import { BandeauInventaire } from '@/components/feedback/BandeauInventaire'
 import { Signature } from '@/components/marque/Signature'
 import { SITE } from '@/config/site'
 import { BoutonRetour, BoutonTheme } from '@/features/app/elements'
@@ -67,6 +68,7 @@ export function LayoutApp() {
     <div className="app-coquille flex min-h-dvh flex-col">
       <ScrollRestoration />
       <BandeauHorsLigne />
+      <BandeauInventaire />
       {!natif && (
         <header className="app-entete sticky top-0 z-30 flex items-center gap-3 bg-fond/90 px-4 pb-2 backdrop-blur-md">
           <BoutonRetour />

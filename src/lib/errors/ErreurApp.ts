@@ -25,6 +25,12 @@ export type CodeErreur =
   | 'reference_deja_utilisee'
   | 'montant_depasse'
   | 'remboursement_depasse'
+  | 'inventaire_commandes'
+  | 'inventaire_emplacement'
+  | 'inventaire_ferme'
+  | 'inventaire_incomplet'
+  | 'article_en_inventaire'
+  | 'mouvements_posterieurs'
   | 'configuration'
   | 'inconnue'
 
@@ -82,6 +88,17 @@ export const MESSAGES: Record<CodeErreur, string> = {
   montant_depasse:
     'Montant impossible : l’argent reçu dépasserait le montant dû par la cliente. Vérifiez le montant.',
   remboursement_depasse: 'Montant impossible : le remboursement dépasserait l’argent reçu.',
+  inventaire_commandes:
+    'Des commandes sont encore à traiter (ou des unités réservées) : confirmez-les, expédiez-les ou annulez-les avant de démarrer l’inventaire.',
+  inventaire_emplacement:
+    'Du stock est rangé ailleurs que dans l’emplacement principal : regroupez-le avant de démarrer l’inventaire.',
+  inventaire_ferme: 'Aucune séance d’inventaire n’est en cours. Actualisez la page.',
+  inventaire_incomplet:
+    'Des articles restent à inventorier : comptez-les tous (0 si aucun) avant de clôturer.',
+  article_en_inventaire:
+    "Article en cours d'inventaire. Effectuez les modifications depuis l'écran Inventaire d'ouverture.",
+  mouvements_posterieurs:
+    'Le stock de cet article a bougé depuis son comptage (vente, perte, réception…). Corrigez-le depuis l’écran Stock (comptage), où chaque modification est tracée.',
   configuration: "L'application est mal configurée. Contactez l'équipe Glorious Destiny.",
   inconnue: 'Une erreur inattendue est survenue. Réessayez dans un instant.',
 }

@@ -3,6 +3,7 @@ import { ShoppingBag } from 'lucide-react'
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { CHEMINS, NAVIGATION_PUBLIQUE } from '@/app/router/chemins'
 import { BandeauHorsLigne } from '@/components/feedback/BandeauHorsLigne'
+import { BandeauInventaire } from '@/components/feedback/BandeauInventaire'
 import { Signature } from '@/components/marque/Signature'
 import { VeineOr } from '@/components/marque/VeineOr'
 import { Modale } from '@/components/ui/Modale'
@@ -148,6 +149,7 @@ export function LayoutPublic() {
         Aller au contenu
       </a>
       <BandeauHorsLigne />
+      <BandeauInventaire />
       <header className="sticky top-0 z-40 bg-fond/85 backdrop-blur-md">
         <div className="mx-auto flex h-20 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-10">
           <Link to={CHEMINS.accueil} className="no-underline" aria-label={`${SITE.nom}, accueil`}>
