@@ -230,6 +230,51 @@ export const VISITE_CATALOGUE: Visite = {
 }
 
 /** Chemins (sans préfixe du site) → visite de la page. */
+export const VISITE_MARKETING: Visite = {
+  id: 'admin-marketing',
+  version: 1,
+  titre: 'Marketing',
+  etapes: [
+    {
+      id: 'intro',
+      titre: 'Campagnes de notifications',
+      texte:
+        'Préparer un message pour les personnes qui ont accepté les notifications. Seuls les appareils consentants sont comptés.',
+    },
+    {
+      id: 'etat-envoi',
+      titre: 'État de l’envoi',
+      texte:
+        'Ce bandeau dit si la fonction serveur d’envoi est en service. Tant qu’elle ne l’est pas, rien ne part.',
+      cibles: [
+        { texte: 'Envoi Push non activé', dans: 'p', proche: '[role="alert"]' },
+        { texte: 'Envoi Push en service', dans: 'p', proche: '[role="status"]' },
+      ],
+    },
+    {
+      id: 'nouvelle',
+      titre: 'Nouvelle campagne',
+      texte:
+        'Titre, message, image facultative, page ouverte au toucher, catégorie et audience, avec un aperçu sur téléphone. Elle est enregistrée en brouillon.',
+      cibles: [bouton('Nouvelle campagne')],
+    },
+    {
+      id: 'filtres',
+      titre: 'Trier par statut',
+      texte: 'Brouillons, programmées, envoyées ou annulées : l’historique reste consultable.',
+      cibles: [{ texte: 'Toutes', dans: 'nav button, [role="tab"]', proche: 'nav' }],
+    },
+    {
+      id: 'programmer',
+      titre: 'Programmer, puis revenir en arrière',
+      texte:
+        'Un brouillon se programme entre 8 h et 21 h (heure du salon). Tant que l’envoi n’a pas commencé, « Remettre en brouillon » ou annuler reste possible.',
+      cibles: [bouton('Programmer'), bouton('Remettre en brouillon')],
+    },
+    finPage,
+  ],
+}
+
 export const PAGES_ADMIN = [
   { chemin: /^\/admin\/stock\/?$/, visite: VISITE_STOCK },
   { chemin: /^\/admin\/stock\/ouverture\/?$/, visite: VISITE_INVENTAIRE },
@@ -237,4 +282,5 @@ export const PAGES_ADMIN = [
   { chemin: /^\/admin\/commandes\/?$/, visite: VISITE_COMMANDES },
   { chemin: /^\/admin\/commandes\/[^/]+\/?$/, visite: VISITE_COMMANDE },
   { chemin: /^\/admin\/catalogue\/?$/, visite: VISITE_CATALOGUE },
+  { chemin: /^\/admin\/marketing\/?$/, visite: VISITE_MARKETING },
 ] as const

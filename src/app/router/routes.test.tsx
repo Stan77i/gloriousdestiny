@@ -9,6 +9,7 @@ import { PanierProvider } from '@/features/panier/PanierProvider'
 import type * as ServiceAnalyse from '@/services/analyse.service'
 import type * as ServiceCatalogueAdmin from '@/services/catalogueAdmin.service'
 import type * as ServiceContenus from '@/services/contenus.service'
+import type * as ServiceMarketing from '@/services/marketing.service'
 import type * as ServiceCommandes from '@/services/commandes.service'
 import type * as ServiceRdv from '@/services/rendezvous.service'
 import type * as ServiceStock from '@/services/stock.service'
@@ -101,6 +102,12 @@ vi.mock('@/services/tableauDeBord.service', () => ({
     }),
   ),
 }))
+vi.mock('@/services/marketing.service', async (original) => {
+  const reel = await original<typeof ServiceMarketing>()
+  const { ErreurApp } = await import('@/lib/errors/ErreurApp')
+  const absent = () => Promise.reject(new ErreurApp('introuvable', reel.MODULE_NON_INSTALLE))
+  return { ...reel, listerCampagnes: vi.fn(absent), etatMoteurPush: vi.fn(absent) }
+})
 vi.mock('@/services/catalogueAdmin.service', async (original) => ({
   ...(await original<typeof ServiceCatalogueAdmin>()),
   listerProduitsAdmin: vi.fn(() =>
@@ -288,6 +295,28 @@ describe('routes', () => {
     })
     expect(await screen.findByRole('heading', { name: 'Catalogue' })).toBeInTheDocument()
     expect(await screen.findByText('9 500 FCFA')).toBeInTheDocument()
+  })
+
+  it('réserve le marketing à l’administration', async () => {
+    rendre('/admin/marketing', {
+      statut: 'connecte',
+      session: sessionFactice,
+      profil: { id: 'u1', nom: 'Awa', role: 'ventes' },
+    })
+    expect(await screen.findByText("Votre compte n'a pas accès à cet espace.")).toBeInTheDocument()
+  })
+
+  it('ouvre le marketing à la propriétaire, sans rien simuler avant installation', async () => {
+    rendre('/admin/marketing', {
+      statut: 'connecte',
+      session: sessionFactice,
+      profil: { id: 'u3', nom: 'Grace', role: 'owner' },
+    })
+    expect(await screen.findByRole('heading', { name: 'Marketing' })).toBeInTheDocument()
+    expect(await screen.findByText('Module marketing non installé')).toBeInTheDocument()
+    expect(await screen.findByText('Envoi Push non activé')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nouvelle campagne' })).toBeDisabled()
+    expect(screen.getAllByRole('link', { name: /Marketing/ }).length).toBeGreaterThan(0)
   })
 
   it('montre les alertes de stock au rôle stock', async () => {
