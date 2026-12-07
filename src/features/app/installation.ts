@@ -1,4 +1,17 @@
 import { useSyncExternalStore } from 'react'
+import {
+  creerMiseAJour,
+  type ConteneurSW,
+  type EtatMiseAJour,
+  type GestionnaireMiseAJour,
+} from './miseAJour'
+import {
+  abonnerOperations,
+  ajouterSource,
+  operationEnCours,
+  signalerChangementOperations,
+} from './operations'
+import { suivreSaisies } from './saisies'
 
 /**
  * Installation de l'application (PWA) sur l'écran d'accueil.
@@ -26,32 +39,80 @@ export function enregistrerApplication() {
     invite = null
     prevenir()
   })
+  // Saisies en cours (champs remplis) : comptées comme opérations, la mise à jour les attend.
+  const saisies = suivreSaisies(document, signalerChangementOperations)
+  ajouterSource(saisies.saisieEnCours)
+
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    // Mises à jour automatiques, même pour l'app installée sur l'écran d'accueil : chaque
-    // publication porte un numéro ; à chaque retour dans l'app (et toutes les 15 min), on
-    // vérifie s'il y en a une nouvelle, et la page se recharge d'elle-même une fois installée.
-    const avaitControleur = navigator.serviceWorker.controller !== null
-    let recharge = false
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!avaitControleur || recharge) return
-      recharge = true
-      window.location.reload()
+    // Mises à jour, même pour l'app installée sur l'écran d'accueil (lot 2.2) : chaque publication
+    // porte un numéro ; à chaque retour dans l'app (et toutes les 15 min), on vérifie s'il y en a
+    // une nouvelle. Elle est PROPOSÉE (bandeau), jamais imposée pendant une opération.
+    const conteneur = navigator.serviceWorker as unknown as ConteneurSW
+    gestionnaire = creerMiseAJour({
+      conteneur,
+      doc: document,
+      version: __VERSION__,
+      urlScript: (version) => `${import.meta.env.BASE_URL}sw.js?v=${version}`,
+      lireVersionPubliee: () =>
+        fetch(`${import.meta.env.BASE_URL}version.json`, { cache: 'no-store' })
+          .then((r) => (r.ok ? (r.json() as Promise<{ version?: unknown }>) : null))
+          .then((j) => (typeof j?.version === 'string' ? j.version : null))
+          .catch(() => null),
+      recharger: () => {
+        window.location.reload()
+      },
+      operationEnCours,
+      abonnerOperations,
+      repeter: (f, ms) => window.setInterval(f, ms),
+      differer: (f, ms) => window.setTimeout(f, ms),
     })
+    prevenir()
     window.addEventListener('load', () => {
-      navigator.serviceWorker
-        .register(`${import.meta.env.BASE_URL}sw.js?v=${__VERSION__}`, { updateViaCache: 'none' })
-        .then((reg) => {
-          const verifier = () => {
-            if (document.visibilityState === 'visible') void reg.update().catch(() => undefined)
-          }
-          document.addEventListener('visibilitychange', verifier)
-          window.setInterval(verifier, 15 * 60_000)
-        })
-        .catch(() => {
-          /* sans service worker, le site reste utilisable en ligne */
-        })
+      gestionnaire?.demarrer().catch(() => {
+        /* sans service worker, le site reste utilisable en ligne */
+      })
     })
   }
+}
+
+// ---------------------------------------------------------------------------
+// Nouvelle version : état lu par le bandeau « Nouvelle version prête »
+// ---------------------------------------------------------------------------
+let gestionnaire: GestionnaireMiseAJour | null = null
+const SANS_MISE_A_JOUR: EtatMiseAJour = { prete: false, masquee: false }
+
+function abonnerMiseAJour(f: () => void) {
+  abonnes.add(f)
+  const retirer = gestionnaire?.abonner(f)
+  return () => {
+    abonnes.delete(f)
+    retirer?.()
+  }
+}
+
+/** État de la mise à jour (aucune en développement : pas de service worker). */
+export function useMiseAJour(): EtatMiseAJour {
+  return useSyncExternalStore(
+    abonnerMiseAJour,
+    () => gestionnaire?.etat() ?? SANS_MISE_A_JOUR,
+    () => SANS_MISE_A_JOUR,
+  )
+}
+
+/** Geste « Mettre à jour » : active la nouvelle version et recharge la page. */
+export function appliquerMiseAJour(): void {
+  if (gestionnaire) gestionnaire.appliquer()
+  else window.location.reload()
+}
+
+/** Geste « Plus tard » : le bandeau revient au prochain retour dans l'application. */
+export function reporterMiseAJour(): void {
+  gestionnaire?.reporter()
+}
+
+/** Cherche tout de suite une nouvelle publication (écran qui n'a pas pu se charger). */
+export function verifierMiseAJour(): void {
+  gestionnaire?.verifier()
 }
 
 export function estInstallee(): boolean {

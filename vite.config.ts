@@ -2,14 +2,34 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+
+// Numéro de version : chaque publication met à jour l'application installée (service worker).
+const VERSION = String(Date.now())
+
+/**
+ * version.json (lot 2.2) : numéro de la dernière publication. Une page restée ouverte le consulte
+ * (retour dans l'app, toutes les 15 min) pour savoir qu'une nouvelle version existe et la proposer.
+ */
+function fichierVersion(): Plugin {
+  return {
+    name: 'gd-version',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: VERSION }),
+      })
+    },
+  }
+}
 
 export default defineConfig({
   // Sous-dossier de publication (GitHub Pages : /gloriousdestiny/). Racine par défaut.
   base: process.env['BASE_PATH'] ?? '/',
-  // Numéro de version : chaque publication met à jour l'application installée (service worker).
-  define: { __VERSION__: JSON.stringify(String(Date.now())) },
-  plugins: [react(), tailwindcss()],
+  define: { __VERSION__: JSON.stringify(VERSION) },
+  plugins: [react(), tailwindcss(), fichierVersion()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

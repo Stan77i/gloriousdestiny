@@ -1,7 +1,11 @@
 /* Glorious Destiny : service worker de l'application (PWA).
  * - Pages : réseau d'abord, la dernière page connue hors connexion.
  * - Fichiers du site (assets/, icônes, polices) : cache d'abord (noms versionnés par Vite).
- * - Données (Supabase, autre domaine) : jamais mises en cache ici, toujours fraîches. */
+ * - Données (Supabase, autre domaine) : jamais mises en cache ici, toujours fraîches.
+ * - Nouvelle version (lot 2.2) : elle s'installe puis ATTEND. Elle ne prend le relais que sur
+ *   demande de la page (message GD_ACTIVER : geste « Mettre à jour », ou application en
+ *   arrière-plan sans opération en cours), ou quand plus aucune page ne l'utilise.
+ *   Jamais de rechargement imposé pendant une saisie (src/features/app/miseAJour.ts). */
 const VERSION = `gd-${new URL(self.location.href).searchParams.get('v') ?? '1'}`
 const PAGES = `${VERSION}-pages`
 const FICHIERS = `${VERSION}-fichiers`
@@ -14,7 +18,10 @@ self.addEventListener('install', (e) => {
       .then((c) => c.add(RACINE))
       .catch(() => undefined),
   )
-  self.skipWaiting()
+})
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'GD_ACTIVER') self.skipWaiting()
 })
 
 self.addEventListener('activate', (e) => {
