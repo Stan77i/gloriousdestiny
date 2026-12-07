@@ -350,7 +350,11 @@ export function LayoutAdmin() {
           {/* Téléphone : la barre reste collée en haut, sous la barre d'état de l'iPhone (heure,
               batterie) quand l'app est installée ; son fond masque le contenu qui défile dessous. */}
           <header className="sticky top-0 z-40 -mx-3 -mt-3 mb-2 flex items-center gap-2 bg-fond/90 px-3 pt-[calc(0.75rem+var(--zone-haut))] pb-2 backdrop-blur-md sm:-mx-4 sm:-mt-4 sm:gap-3 sm:px-4 lg:static lg:mx-0 lg:mt-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
-            <Link to={CHEMINS.admin} className="no-underline lg:hidden" aria-label="Aperçu">
+            <Link
+              to={CHEMINS.admin}
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center no-underline lg:hidden"
+              aria-label="Aperçu"
+            >
               <Signature nom={false} />
             </Link>
             <p className="hidden items-center gap-2 rounded-full bg-carte px-4 py-2.5 text-sm font-medium shadow-panneau sm:inline-flex">

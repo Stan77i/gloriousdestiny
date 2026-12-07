@@ -43,7 +43,7 @@ export function SelecteurTheme({ className }: { className?: string }) {
             setPref(id)
           }}
           className={cx(
-            'grid size-9 place-items-center rounded-full transition-colors duration-200 [&_svg]:size-4',
+            'grid size-11 place-items-center rounded-full transition-colors duration-200 [&_svg]:size-4',
             pref === id ? 'bg-encre text-fond' : 'text-encre-3 hover:text-encre',
           )}
         >
