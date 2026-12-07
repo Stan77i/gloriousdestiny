@@ -1,10 +1,13 @@
 import type { Visite } from '../types'
+import { PAGES_ADMIN } from './visitesPages'
 
 /**
  * Première visite de l'espace équipe. Chaque étape vise un élément qui existe déjà dans
  * LayoutAdmin (liens du menu, boutons de la barre du haut) : si le module n'est pas ouvert à ce
  * rôle, ou pas affiché sur cet écran, l'étape est sautée. Aucune fonction à venir n'est citée.
+ * Sur l'Aperçu, la visite se poursuit avec le tableau de bord (étapes sautées ailleurs).
  */
+const panneau = (titre: string) => ({ texte: titre, dans: 'h2', proche: 'section' })
 const lien = (chemin: string) => [`nav[aria-label="Modules"] a[href$="${chemin}"]`]
 
 export const VISITE_ADMIN: Visite = {
@@ -22,7 +25,7 @@ export const VISITE_ADMIN: Visite = {
       id: 'apercu',
       titre: 'Aperçu',
       texte: 'Le point de départ : les accès rapides et les chiffres du jour.',
-      cibles: lien('/admin'),
+      cibles: [{ texte: 'Aperçu', dans: 'nav[aria-label="Modules"] a' }],
     },
     {
       id: 'commandes',
@@ -95,9 +98,53 @@ export const VISITE_ADMIN: Visite = {
       cibles: ['header [aria-label="Thème d’affichage"]'],
     },
     {
+      id: 'acces-rapides',
+      titre: 'Accès rapides',
+      texte: 'Les gestes les plus fréquents, selon votre rôle.',
+      cibles: [{ texte: 'Que voulez-vous faire ?', dans: 'h2', proche: 'section' }],
+    },
+    {
+      id: 'periode',
+      titre: 'Période',
+      texte: 'Aujourd’hui, 7 jours, 30 jours… Les chiffres du tableau de bord suivent ce choix.',
+      cibles: ['nav[aria-label="Période"]'],
+    },
+    {
+      id: 'boutique',
+      titre: 'Où en est la boutique',
+      texte: 'Ventes, encaissements et rendez-vous de la période.',
+      cibles: [panneau('Où en est la boutique')],
+    },
+    {
+      id: 'pouls',
+      titre: 'Pouls des ventes',
+      texte: 'Les ventes jour après jour sur la période.',
+      cibles: [panneau('Pouls des ventes')],
+    },
+    {
+      id: 'statut-commandes',
+      titre: 'Statut des commandes',
+      texte: 'Où en est chaque commande : à faire, envoi, suivi.',
+      cibles: [panneau('Statut des commandes')],
+    },
+    {
+      id: 'a-traiter',
+      titre: 'À traiter',
+      texte: 'Ce qui attend une action de l’équipe.',
+      cibles: [panneau('À traiter')],
+    },
+    {
+      id: 'meilleures-ventes',
+      titre: 'Meilleures ventes',
+      texte: 'Les articles qui se vendent le plus, et les moins vendus.',
+      cibles: [panneau('Meilleures ventes')],
+    },
+    {
       id: 'fin',
       titre: 'C’est parti',
-      texte: 'Vous retrouverez cette visite à tout moment avec le bouton « ? ».',
+      texte:
+        'Sur chaque page, le bouton « ? » lance la visite de la page. Cette visite générale reste disponible sur l’Aperçu.',
     },
   ],
+  pages: PAGES_ADMIN,
 }

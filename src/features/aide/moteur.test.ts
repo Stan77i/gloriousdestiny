@@ -1,4 +1,12 @@
-import { aProposer, etapesDisponibles, placerBulle } from './moteur'
+import {
+  aProposer,
+  etapesDisponibles,
+  placerBulle,
+  positionDefilement,
+  trouverCible,
+  visitePourChemin,
+} from './moteur'
+import { PAGES_ADMIN } from './visites/visitesPages'
 import type { Visite } from './types'
 import { VISITE_ADMIN } from './visites/visiteAdmin'
 
@@ -59,9 +67,28 @@ describe('placerBulle', () => {
     expect(placerBulle({ top: 10, bottom: 50, left: 0, width: 40 }, bulle, ecran).top).toBe(62)
     expect(placerBulle({ top: 700, bottom: 760, left: 0, width: 40 }, bulle, ecran).top).toBe(488)
   })
+  it('cible trop haute : bulle posée en bas de l’écran', () => {
+    expect(placerBulle({ top: 88, bottom: 900, left: 0, width: 390 }, bulle, ecran).top).toBe(588)
+  })
   it('reste dans l’écran horizontalement', () => {
     const { left } = placerBulle({ top: 10, bottom: 50, left: 370, width: 20 }, bulle, ecran)
     expect(left).toBe(38)
+  })
+})
+
+describe('positionDefilement', () => {
+  it('ne bouge pas une cible bien placée', () => {
+    expect(positionDefilement({ top: 100, bottom: 150 }, 200, 800)).toBe(0)
+  })
+  it('amène en haut une cible trop haute', () => {
+    expect(positionDefilement({ top: 400, bottom: 1100 }, 200, 800)).toBe(312)
+  })
+  it('une cible cachée par la barre d’onglets est remontée', () => {
+    expect(positionDefilement({ top: 760, bottom: 800 }, 150, 844, 96)).toBeGreaterThan(0)
+    expect(positionDefilement({ top: 760, bottom: 800 }, 150, 844, 0)).toBe(0)
+  })
+  it('ramène une cible hors écran', () => {
+    expect(positionDefilement({ top: 1200, bottom: 1250 }, 200, 800)).toBeGreaterThan(0)
   })
 })
 
@@ -72,6 +99,56 @@ describe('VISITE_ADMIN', () => {
     for (const e of VISITE_ADMIN.etapes) {
       expect(e.titre.length).toBeGreaterThan(0)
       expect(e.texte.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('trouverCible par texte', () => {
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 10,
+      left: 0,
+      right: 10,
+      width: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+  it('vise le conteneur proche du titre exact', () => {
+    document.body.innerHTML =
+      '<section id="s"><h2>Pouls des ventes</h2></section><h2>Pouls des ventes du mois</h2>'
+    const el = trouverCible({
+      id: 'x',
+      titre: '',
+      texte: '',
+      cibles: [{ texte: 'Pouls  des ventes', dans: 'h2', proche: 'section' }],
+    })
+    expect(el?.id).toBe('s')
+  })
+  it('rien si le texte est absent', () => {
+    document.body.innerHTML = '<h2>Autre</h2>'
+    expect(trouverCible({ id: 'x', titre: '', texte: '', cibles: [{ texte: 'Pouls' }] })).toBeNull()
+  })
+})
+
+describe('visitePourChemin', () => {
+  it('choisit la visite de la page, sinon la visite principale', () => {
+    expect(visitePourChemin(VISITE_ADMIN, '/admin/stock').id).toBe('admin-stock')
+    expect(visitePourChemin(VISITE_ADMIN, '/admin/commandes/abc').id).toBe('admin-commande-detail')
+    expect(visitePourChemin(VISITE_ADMIN, '/admin').id).toBe(VISITE_ADMIN.id)
+    expect(visitePourChemin(VISITE_ADMIN, '/admin/clientes').id).toBe(VISITE_ADMIN.id)
+  })
+  it('toutes les visites ont des identifiants d’étapes uniques', () => {
+    for (const { visite } of PAGES_ADMIN) {
+      const ids = visite.etapes.map((e) => e.id)
+      expect(new Set(ids).size).toBe(ids.length)
     }
   })
 })

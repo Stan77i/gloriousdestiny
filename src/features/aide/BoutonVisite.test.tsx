@@ -1,7 +1,20 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render as rendu, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router'
 import { BoutonVisite } from './BoutonVisite'
 import { lireProgression } from './progression'
 import type { Visite } from './types'
+
+function render(ui: ReactElement, chemin = '/admin') {
+  return rendu(<MemoryRouter initialEntries={[chemin]}>{ui}</MemoryRouter>)
+}
+
+const visitePage: Visite = {
+  id: 'page',
+  version: 1,
+  titre: 'Page',
+  etapes: [{ id: 'p', titre: 'Étape de page', texte: 'P', cibles: [{ texte: 'Cible' }] }],
+}
 
 const visite: Visite = {
   id: 'essai',
@@ -13,6 +26,7 @@ const visite: Visite = {
     { id: 'c', titre: 'Réservée', texte: 'Texte C', cibles: ['#cible-a'], roles: [] },
     { id: 'z', titre: 'Fin', texte: 'Texte Z' },
   ],
+  pages: [{ chemin: /^\/admin\/stock$/, visite: visitePage }],
 }
 
 function Page({ role }: { role: 'ventes' | 'owner' }) {
@@ -70,6 +84,12 @@ describe('BoutonVisite', () => {
     expect(lireProgression('u1')['essai']?.issue).toBe('passee')
   })
 
+  it('sur une page qui a sa visite, « ? » lance celle de la page', () => {
+    render(<Page role="ventes" />, '/admin/stock')
+    fireEvent.click(screen.getByRole('button', { name: 'Visite guidée' }))
+    expect(screen.getByRole('dialog', { name: 'Étape de page' })).toBeInTheDocument()
+  })
+
   it('se propose d’elle-même une seule fois', () => {
     vi.useFakeTimers()
     const { unmount } = render(
@@ -79,7 +99,7 @@ describe('BoutonVisite', () => {
       </>,
     )
     act(() => {
-      vi.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(2000)
     })
     expect(screen.getByRole('dialog', { name: 'Première' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Fermer la visite' }))
@@ -91,7 +111,7 @@ describe('BoutonVisite', () => {
       </>,
     )
     act(() => {
-      vi.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(2000)
     })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     vi.useRealTimers()

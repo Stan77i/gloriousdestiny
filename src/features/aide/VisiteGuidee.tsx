@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Bouton, BoutonIcone } from '@/components/ui/Bouton'
 import { useMouvementReduit } from '@/hooks/useMouvementReduit'
-import { placerBulle, trouverCible } from './moteur'
+import { placerBulle, positionDefilement, reserveBas, trouverCible } from './moteur'
 import type { Etape, IssueVisite } from './types'
 
 type Props = {
@@ -69,11 +69,18 @@ export function VisiteGuidee({ titre, etapes, onFin }: Props) {
   // Amener la cible à l'écran à chaque étape, puis mesurer (à l'image suivante).
   useLayoutEffect(() => {
     if (!etape) return
-    trouverCible(etape)?.scrollIntoView({
-      block: 'nearest',
-      behavior: reduit ? 'auto' : 'smooth',
-    })
-    bulle.current?.focus()
+    const el = trouverCible(etape)
+    if (el) {
+      const r = el.getBoundingClientRect()
+      const dy = positionDefilement(
+        r,
+        bulle.current?.getBoundingClientRect().height ?? 200,
+        window.innerHeight,
+        reserveBas(window.innerWidth),
+      )
+      if (dy !== 0) window.scrollBy({ top: dy, behavior: reduit ? 'auto' : 'smooth' })
+    }
+    bulle.current?.focus({ preventScroll: true })
     const image = requestAnimationFrame(mesurer)
     return () => {
       cancelAnimationFrame(image)
@@ -88,7 +95,11 @@ export function VisiteGuidee({ titre, etapes, onFin }: Props) {
     }
     window.addEventListener('resize', planifier)
     window.addEventListener('scroll', planifier, true)
+    // La hauteur de la bulle change avec le texte de l'étape : se replacer aussitôt.
+    const taille = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(planifier)
+    if (bulle.current) taille?.observe(bulle.current)
     return () => {
+      taille?.disconnect()
       cancelAnimationFrame(image)
       window.removeEventListener('resize', planifier)
       window.removeEventListener('scroll', planifier, true)
