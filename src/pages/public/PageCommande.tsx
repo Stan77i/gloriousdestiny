@@ -57,6 +57,7 @@ export function PageCommande() {
   const [erreur, setErreur] = useState<string | null>(null)
   // Une fois la commande enregistrée, le panier est vidé : ne pas rediriger vers le panier vide.
   const [enregistree, setEnregistree] = useState(false)
+  const [enAttente, setEnAttente] = useState(false)
 
   const {
     register,
@@ -81,6 +82,17 @@ export function PageCommande() {
   const ville = villes.data?.find((v) => String(v.id) === villeId)
 
   if (panier.lignes.length === 0 && !enregistree) return <Navigate to={CHEMINS.panier} replace />
+
+  if (enAttente) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12">
+        <Alerte ton="info" titre="Commande mise en attente">
+          Votre commande est conservée sur cet appareil et sera envoyée automatiquement au retour du
+          réseau. Ne renvoyez pas la commande.
+        </Alerte>
+      </div>
+    )
+  }
 
   const index = new Map(
     (produits.data ?? []).flatMap((p) =>
@@ -115,6 +127,12 @@ export function PageCommande() {
         lignes: panier.lignes,
         notes: v.notes || undefined,
       })
+      if ('statut' in commande && commande.statut === 'en_attente') {
+        setEnAttente(true)
+        setEnregistree(true)
+        panier.vider()
+        return
+      }
       setEnregistree(true)
       memoriserDerniereCommande(commande.reference, telephone)
       suivre('commande', commande.reference, telephone)

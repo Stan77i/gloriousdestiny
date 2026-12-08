@@ -433,7 +433,10 @@ export function PageAdminCommande() {
             </dl>
           </Panneau>
 
-          <PanneauVersements commandeId={c.id} />
+          <PanneauVersements
+            commandeId={c.id}
+            compteId={auth.statut === 'connecte' ? auth.session.user.id : ''}
+          />
 
           <Panneau titre="Historique">
             <ol className="flex flex-col gap-4">

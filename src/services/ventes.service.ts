@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { ClienteVente } from '@/domain/caisse'
 import { STATUTS_PAIEMENT, type StatutPaiement } from '@/domain/statuts'
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { decalerJour, minuitSalon } from '@/lib/format/date'
 import { supabase } from '@/services/supabase/client'
@@ -213,13 +215,44 @@ export function corpsVente(v: NouvelleVente, cle: string): { [cle: string]: Json
  * Enregistre la vente. La clé d'idempotence (features/ventes/cleVente.ts) garantit qu'un
  * double envoi rend la même vente au lieu d'en créer une seconde.
  */
-export async function enregistrerVente(v: NouvelleVente, cle: string): Promise<Vente> {
+export type VenteEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+async function executerVente(charge: Record<string, unknown>): Promise<Vente> {
   const { data, error } = await supabase().rpc('enregistrer_vente', {
-    p_vente: corpsVente(v, cle),
+    p_vente: charge as never,
   })
   if (error) throw versErreurApp(error)
   return lireVente(data)
 }
+
+export function enregistrerVente(v: NouvelleVente, cle: string): Promise<Vente>
+export function enregistrerVente(
+  v: NouvelleVente,
+  cle: string,
+  compteId: string,
+): Promise<Vente | VenteEnAttente>
+export async function enregistrerVente(
+  v: NouvelleVente,
+  cle: string,
+  compteId = '',
+): Promise<Vente | VenteEnAttente> {
+  const charge = corpsVente(v, cle) as Record<string, unknown>
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await ajouterOperation({
+      id: cle,
+      compteId,
+      type: 'vente',
+      charge,
+      creeLe: new Date().toISOString(),
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+    return { statut: 'en_attente', cleIdempotence: cle }
+  }
+  return executerVente(charge)
+}
+
+enregistrerExecuteur('vente', executerVente)
 
 export async function obtenirVente(id: string): Promise<Vente> {
   const { data, error } = await supabase().rpc('obtenir_vente', { p_id: id })

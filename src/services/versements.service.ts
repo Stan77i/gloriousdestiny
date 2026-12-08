@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { STATUTS_COMMANDE, STATUTS_PAIEMENT } from '@/domain/statuts'
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -136,6 +138,7 @@ export async function etatVersements(commandeId: string): Promise<EtatVersements
 }
 
 export type NouveauVersement = {
+  compteId: string
   commandeId: string
   sens: 'encaissement' | 'remboursement'
   montant: number
@@ -145,20 +148,46 @@ export type NouveauVersement = {
   cle: string
 }
 
-/** Enregistre un versement reçu (ou un remboursement, réservé à la propriétaire et à l'administration). */
-export async function enregistrerVersement(v: NouveauVersement): Promise<void> {
-  const { error } = await supabase().rpc('ajouter_paiement', {
-    p_paiement: {
-      commande_id: v.commandeId,
-      sens: v.sens,
-      montant_fcfa: v.montant,
-      mode: v.mode,
-      ...(v.reference?.trim() ? { reference: v.reference.trim() } : {}),
-      cle_idempotence: v.cle,
-    },
+export type VersementEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+function chargeVersement(v: NouveauVersement): Record<string, unknown> {
+  return {
+    commande_id: v.commandeId,
+    sens: v.sens,
+    montant_fcfa: v.montant,
+    mode: v.mode,
+    ...(v.reference?.trim() ? { reference: v.reference.trim() } : {}),
+    cle_idempotence: v.cle,
+  }
+}
+
+async function executerVersement(charge: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase().rpc('ajouter_paiement', {
+    p_paiement: charge as never,
   })
   if (error) throw versErreurApp(error)
+  return data
 }
+
+/** Enregistre un versement reçu (ou un remboursement, réservé à la propriétaire et à l'administration). */
+export async function enregistrerVersement(v: NouveauVersement): Promise<unknown> {
+  const charge = chargeVersement(v)
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await ajouterOperation({
+      id: v.cle,
+      compteId: v.compteId,
+      type: 'versement',
+      charge,
+      creeLe: new Date().toISOString(),
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+    return { statut: 'en_attente', cleIdempotence: v.cle }
+  }
+  return executerVersement(charge)
+}
+
+enregistrerExecuteur('versement', executerVersement)
 
 /** Annule un versement saisi par erreur (propriétaire et administration) : il reste visible, barré. */
 export async function annulerVersement(id: string, motif: string, cle: string): Promise<void> {

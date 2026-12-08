@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -57,19 +59,47 @@ export type NouvelleReservation = {
   notes?: string | undefined
 }
 
-export async function reserverRendezVous(r: NouvelleReservation): Promise<ResumeRdv> {
+export type ReservationRdvEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+function chargeReservation(r: NouvelleReservation): Record<string, unknown> {
+  return {
+    cle_idempotence: r.cleIdempotence,
+    service_id: r.serviceId,
+    debut: r.debut,
+    cliente: r.cliente,
+    ...(r.notes ? { notes: r.notes } : {}),
+  }
+}
+
+async function executerReservation(charge: Record<string, unknown>): Promise<ResumeRdv> {
   const { data, error } = await supabase().rpc('reserver_rendez_vous', {
-    p_rdv: {
-      cle_idempotence: r.cleIdempotence,
-      service_id: r.serviceId,
-      debut: r.debut,
-      cliente: r.cliente,
-      ...(r.notes ? { notes: r.notes } : {}),
-    },
+    p_rdv: charge as never,
   })
   if (error) throw versErreurApp(error)
   return lireResume(data)
 }
+
+export async function reserverRendezVous(
+  r: NouvelleReservation,
+  compteId = 'public',
+): Promise<ResumeRdv | ReservationRdvEnAttente> {
+  const charge = chargeReservation(r)
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await ajouterOperation({
+      id: r.cleIdempotence,
+      compteId,
+      type: 'rendez_vous',
+      charge,
+      creeLe: new Date().toISOString(),
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+    return { statut: 'en_attente', cleIdempotence: r.cleIdempotence }
+  }
+  return executerReservation(charge)
+}
+
+enregistrerExecuteur('rendez_vous', executerReservation)
 
 export async function suivreRendezVous(
   reference: string,

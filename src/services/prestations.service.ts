@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -31,23 +33,51 @@ export type NouvelleDemande = {
   precision?: string | undefined
 }
 
-export async function demanderPrestation(d: NouvelleDemande): Promise<ReponseDemande> {
+export type DemandePrestationEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+function chargeDemande(d: NouvelleDemande): Record<string, unknown> {
+  return {
+    cle_idempotence: d.cleIdempotence,
+    service: d.service,
+    nom: d.nom,
+    telephone: d.telephone,
+    date: d.date,
+    heure: d.heure,
+    ...(d.precision ? { precision: d.precision } : {}),
+  }
+}
+
+async function executerDemande(charge: Record<string, unknown>): Promise<ReponseDemande> {
   const { data, error } = await supabase().rpc('demander_prestation', {
-    p: {
-      cle_idempotence: d.cleIdempotence,
-      service: d.service,
-      nom: d.nom,
-      telephone: d.telephone,
-      date: d.date,
-      heure: d.heure,
-      ...(d.precision ? { precision: d.precision } : {}),
-    },
+    p: charge as never,
   })
   if (error) throw versErreurApp(error)
   const r = schemaReponse.safeParse(data)
   if (!r.success) throw versErreurApp(new Error(`Réponse inattendue : ${r.error.message}`))
   return r.data
 }
+
+export async function demanderPrestation(
+  d: NouvelleDemande,
+  compteId = 'public',
+): Promise<ReponseDemande | DemandePrestationEnAttente> {
+  const charge = chargeDemande(d)
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await ajouterOperation({
+      id: d.cleIdempotence,
+      compteId,
+      type: 'prestation',
+      charge,
+      creeLe: new Date().toISOString(),
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+    return { statut: 'en_attente', cleIdempotence: d.cleIdempotence }
+  }
+  return executerDemande(charge)
+}
+
+enregistrerExecuteur('prestation', executerDemande)
 
 export type DemandePrestation = {
   id: string

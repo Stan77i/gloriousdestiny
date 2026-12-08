@@ -44,7 +44,11 @@ export function PageAdminVendre() {
     setPanierOuvert(false)
     setEncaissementOuvert(true)
   }, [vider])
-  const envoi = useEnvoiVente({ surReussite, panierNonVide: panier.lignes.length > 0 })
+  const envoi = useEnvoiVente({
+    surReussite,
+    panierNonVide: panier.lignes.length > 0,
+    compteId: auth.statut === 'connecte' ? auth.session.user.id : '',
+  })
 
   function encaisser() {
     setPanierOuvert(false)

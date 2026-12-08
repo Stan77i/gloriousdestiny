@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { estErreurChargementModule } from '@/lib/errors/chargementModule'
@@ -58,7 +58,9 @@ describe('écran qui n’a pas pu être chargé (lot 2.2)', () => {
     )
     expect(await screen.findByText('Cet écran n’a pas pu s’ouvrir.')).toBeInTheDocument()
     expect(screen.getByText(/nouvelle version de l’application a été publiée/)).toBeInTheDocument()
-    expect(installation.verifierMiseAJour).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(installation.verifierMiseAJour).toHaveBeenCalled()
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Recharger l’application' }))
     expect(installation.appliquerMiseAJour).toHaveBeenCalledTimes(1)
   })

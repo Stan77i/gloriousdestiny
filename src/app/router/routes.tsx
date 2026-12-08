@@ -182,6 +182,33 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            path: 'depenses',
+            lazy: async () => {
+              const { PageAdminDepenses } = await import('@/pages/admin/PageAdminDepenses')
+              return {
+                element: (
+                  <RequireStaff permission="depenses.enregistrer">
+                    <PageAdminDepenses />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
+            path: 'synchronisation',
+            lazy: async () => {
+              const { PageAdminSynchronisation } =
+                await import('@/pages/admin/PageAdminSynchronisation')
+              return {
+                element: (
+                  <RequireStaff>
+                    <PageAdminSynchronisation />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
+          {
             path: 'commandes',
             lazy: async () => {
               const { PageAdminCommandes } = await import('@/pages/admin/PageAdminCommandes')

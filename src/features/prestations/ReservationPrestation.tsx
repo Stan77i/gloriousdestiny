@@ -76,20 +76,23 @@ export function ReservationPrestation({
     })
   }
 
-  const reponse = demande.data
+  const reponse = demande.data && 'reference' in demande.data ? demande.data : null
+  const enAttente = demande.data?.statut === 'en_attente'
   return (
     <Modale
       ouverte
       forme="tiroir"
       onFermer={onFermer}
-      titre={reponse ? 'Demande envoyée' : 'Réserver cette prestation'}
+      titre={reponse || enAttente ? 'Demande enregistrée' : 'Réserver cette prestation'}
       description={
         reponse
           ? `Référence ${reponse.reference}`
-          : 'Indiquez le moment qui vous convient : nous vous confirmons sur WhatsApp.'
+          : enAttente
+            ? 'La demande sera envoyée dès le retour du réseau.'
+            : 'Indiquez le moment qui vous convient : nous vous confirmons sur WhatsApp.'
       }
       pied={
-        reponse ? (
+        reponse || enAttente ? (
           <Bouton variante="fantome" onClick={onFermer}>
             Fermer
           </Bouton>
@@ -113,25 +116,34 @@ export function ReservationPrestation({
           </span>
         </div>
 
-        {reponse ? (
+        {reponse || enAttente ? (
           <>
-            <div
-              role="status"
-              className="flex gap-3 rounded-[20px] border border-or/40 bg-sable px-5 py-4 text-encre [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-or-texte"
-            >
-              <Clock3 aria-hidden="true" />
-              <p className="text-[15px] leading-relaxed">
-                <strong className="font-semibold">En attente de confirmation.</strong> Votre demande
-                pour le {formaterJour(date)} à {heure.replace(':', ' h ')} est enregistrée. Le
-                rendez-vous sera confirmé par Glorious Destiny sur WhatsApp.
-              </p>
-            </div>
-            <EnvoiWhatsApp
-              objet="prestation"
-              message={reponse.message_whatsapp}
-              dejaOuvert={false}
-              onOuverture={() => Promise.resolve()}
-            />
+            {reponse ? (
+              <div
+                role="status"
+                className="flex gap-3 rounded-[20px] border border-or/40 bg-sable px-5 py-4 text-encre [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-or-texte"
+              >
+                <Clock3 aria-hidden="true" />
+                <p className="text-[15px] leading-relaxed">
+                  <strong className="font-semibold">En attente de confirmation.</strong> Votre
+                  demande pour le {formaterJour(date)} à {heure.replace(':', ' h ')} est
+                  enregistrée. Le rendez-vous sera confirmé par Glorious Destiny sur WhatsApp.
+                </p>
+              </div>
+            ) : (
+              <Alerte ton="info" titre="Demande mise en attente">
+                Elle sera synchronisée automatiquement au retour du réseau. Ne renvoyez pas la
+                demande.
+              </Alerte>
+            )}
+            {reponse && (
+              <EnvoiWhatsApp
+                objet="prestation"
+                message={reponse.message_whatsapp}
+                dejaOuvert={false}
+                onOuverture={() => Promise.resolve()}
+              />
+            )}
           </>
         ) : (
           <>
