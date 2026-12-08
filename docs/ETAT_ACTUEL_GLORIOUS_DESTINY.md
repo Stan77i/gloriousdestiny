@@ -20,10 +20,12 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 - Synchronisation séquentielle, arrêt/reprise sur erreur réseau, et confirmation uniquement après la réponse de l’exécuteur serveur.
 - Déclencheurs de synchronisation sur `online`, `focus` et intervalle de deux minutes.
 - Persistance/restauration du cache TanStack Query sur une liste blanche de données non sensibles.
+- Restauration de toutes les clés autorisées, y compris les clés admin imbriquées, avec expiration locale de 24 heures et nettoyage des entrées périmées.
 - Service Dépenses en ligne ou hors ligne, réutilisant les catégories, modes de paiement et la RPC existante `enregistrer_depense`.
 - Écran `/admin/depenses`, protégé par `depenses.enregistrer`, avec montant, catégorie, date, mode et description facultative.
 - Écran `/admin/synchronisation`, protégé par l’accès personnel, permettant de visualiser les opérations non confirmées et de relancer la synchronisation.
 - Déduplication possible d’une dépense par réutilisation de sa clé d’idempotence; la clé doit être conservée par le client appelant en cas de nouvelle tentative.
+- Les tutoriels contextuels et les notifications équipe/cliente existaient déjà dans l’historique repris; ils ont été inspectés et ne sont pas recréés. Leur état détaillé est résumé dans `docs/REPRISE_PROJET.md` et les rapports de chantier.
 
 ## Ce qui reste incomplet ou non validé
 
@@ -31,7 +33,7 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 - Le parcours navigateur réel de `/admin/depenses` n’a pas été déclaré terminé : les tests automatisés couvrent les fonctions et la compilation, mais une vérification manuelle avec un compte de test reste nécessaire.
 - Le service worker `public/sw.js` précache surtout la coquille et les assets. Les écrans admin et les données métier ne sont pas rendus entièrement disponibles hors ligne par le service worker; le cache IndexedDB est la brique actuellement utilisée pour les lectures autorisées.
 - La restauration du cache reste volontairement limitée aux clés blanches connues. Toute nouvelle requête admin doit être ajoutée explicitement après vérification de son caractère non sensible; il ne faut pas restaurer des droits, profils ou données privées par défaut.
-- La stratégie d’expiration/nettoyage des lectures persistées doit encore être durcie avec une durée métier explicite par type de donnée. La file d’opérations, elle, doit rester conservée jusqu’à confirmation ou décision explicite de rejet.
+- La durée de cache est actuellement uniforme à 24 heures; une durée métier différente par type de donnée pourra être étudiée si nécessaire. La file d’opérations, elle, doit rester conservée jusqu’à confirmation ou décision explicite de rejet.
 - Les tests SQL locaux peuvent être lancés si l’outillage et une base locale sont disponibles; aucune exécution distante n’est autorisée dans cette reprise.
 
 ## Adaptations nécessaires avant ventes et rendez-vous hors ligne

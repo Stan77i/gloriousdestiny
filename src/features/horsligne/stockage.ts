@@ -19,6 +19,12 @@ type EntreeCache = {
   actualiseLe: string
 }
 
+export type LecturePersistante = {
+  cle: string
+  valeur: unknown
+  actualiseLe: string
+}
+
 type BaseLocale = {
   cache: EntreeCache
   operations: OperationHorsLigne
@@ -26,6 +32,7 @@ type BaseLocale = {
 
 const NOM_BASE = 'gd-cache'
 const VERSION = 1
+export const DUREE_CACHE_MS = 24 * 60 * 60 * 1000
 let memoire = new Map<string, BaseLocale[keyof BaseLocale]>()
 
 function cleMemoire(store: keyof BaseLocale, cle: string): string {
@@ -139,7 +146,30 @@ export async function lireLecture(
   cle: string,
 ): Promise<{ valeur: unknown; actualiseLe: string } | undefined> {
   const entree = await lire('cache', `${compteId}:${cle}`)
+  if (entree && Date.now() - new Date(entree.actualiseLe).getTime() > DUREE_CACHE_MS) {
+    await supprimer('cache', entree.cle)
+    return undefined
+  }
   return entree ? { valeur: entree.valeur, actualiseLe: entree.actualiseLe } : undefined
+}
+
+export async function listerLectures(compteId: string): Promise<LecturePersistante[]> {
+  const entrees = ((await toutes('cache')) as EntreeCache[]).filter(
+    (entree) => entree.compteId === compteId,
+  )
+  const valides: LecturePersistante[] = []
+  for (const entree of entrees) {
+    if (Date.now() - new Date(entree.actualiseLe).getTime() > DUREE_CACHE_MS) {
+      await supprimer('cache', entree.cle)
+      continue
+    }
+    valides.push({
+      cle: entree.cle.slice(`${compteId}:`.length),
+      valeur: entree.valeur,
+      actualiseLe: entree.actualiseLe,
+    })
+  }
+  return valides
 }
 
 export async function ajouterOperation(operation: OperationHorsLigne): Promise<void> {
