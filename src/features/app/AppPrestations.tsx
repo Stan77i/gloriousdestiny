@@ -169,7 +169,7 @@ export function AppDemandePrestation() {
   const valide = !Object.values(erreurs).some(Boolean)
   const reponse = demande.data
 
-  if (reponse) {
+  if (reponse && 'reference' in reponse) {
     return (
       <div className="pt-1">
         <section className="rounded-[28px] bg-menthe p-6 text-sur-menthe">
@@ -200,6 +200,28 @@ export function AppDemandePrestation() {
             onOuverture={() => Promise.resolve()}
           />
         </div>
+        <Link to={CHEMINS.prestations} className={`${classesCta('encre')} mt-4 min-h-12`}>
+          Retour aux prestations
+        </Link>
+      </div>
+    )
+  }
+
+  if (reponse) {
+    return (
+      <div className="pt-1">
+        <section className="rounded-[28px] bg-carte p-6 text-encre shadow-sm">
+          <span className="inline-flex rounded-full bg-sable px-3 py-1 text-sm font-semibold">
+            En attente de synchronisation
+          </span>
+          <h1 className="mt-4 text-[28px] leading-tight font-semibold tracking-[-0.03em]">
+            Demande enregistrée sur cet appareil
+          </h1>
+          <p className="mt-2 text-[15px] leading-relaxed">
+            La demande sera envoyée automatiquement dès le retour du réseau. Ne renvoyez pas le
+            formulaire : sa clé d’idempotence évite les doublons.
+          </p>
+        </section>
         <Link to={CHEMINS.prestations} className={`${classesCta('encre')} mt-4 min-h-12`}>
           Retour aux prestations
         </Link>

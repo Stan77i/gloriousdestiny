@@ -17,6 +17,7 @@ import {
   reserverRendezVous,
   rouvrirJournee,
   suivreRendezVous,
+  type NouvelleReservation,
   type ActionRdv,
 } from '@/services/rendezvous.service'
 
@@ -33,7 +34,7 @@ export function useCreneaux(serviceId: string | null, du: string, au: string) {
 export function useReservation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: reserverRendezVous,
+    mutationFn: (reservation: NouvelleReservation) => reserverRendezVous(reservation),
     // Réussite ou créneau pris : la grille doit refléter l'état réel.
     onSettled: () => client.invalidateQueries({ queryKey: ['creneaux'] }),
   })

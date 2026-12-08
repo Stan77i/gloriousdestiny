@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   Tags,
   Users,
+  WalletCards,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { CHEMINS } from '@/app/router/chemins'
@@ -116,6 +117,16 @@ const GROUPES: { titre: string; modules: Module[] }[] = [
         priorite: 5,
         fin: false,
         roles: ['ventes'],
+      },
+      {
+        vers: '/admin/depenses',
+        libelle: 'Dépenses',
+        icone: <WalletCards />,
+        aide: 'Loyer, transport, fournitures et autres dépenses',
+        priorite: 7,
+        fin: false,
+        roles: [],
+        permission: 'depenses.enregistrer',
       },
     ],
   },

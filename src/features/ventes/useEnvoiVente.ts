@@ -34,9 +34,11 @@ export const MESSAGE_INCERTAIN =
 export function useEnvoiVente({
   surReussite,
   panierNonVide,
+  compteId = '',
 }: {
   surReussite: () => void
   panierNonVide: boolean
+  compteId?: string
 }) {
   const client = useQueryClient()
   const [etat, setEtat] = useState<EtatEnvoi>({ phase: 'saisie', erreur: null })
@@ -67,7 +69,12 @@ export function useEnvoiVente({
   const tenterEnvoi = useCallback(
     async (vente: NouvelleVente, cle: string) => {
       try {
-        reussir(await enregistrerVente(vente, cle), false)
+        const resultat = await enregistrerVente(vente, cle, compteId)
+        if (!('id' in resultat)) {
+          setEtat({ phase: 'saisie', erreur: 'Vente mise en attente jusqu’au retour du réseau.' })
+          return
+        }
+        reussir(resultat, false)
       } catch (e) {
         const erreur = versErreurApp(e)
         if (resultatIncertain(erreur)) {
@@ -87,7 +94,7 @@ export function useEnvoiVente({
         setEtat({ phase: 'saisie', erreur: messageRefusVente(erreur) })
       }
     },
-    [client, reussir],
+    [client, compteId, reussir],
   )
 
   /** Premier envoi, ou nouvel envoi après un refus de la base (même clé : rien n'a été enregistré). */

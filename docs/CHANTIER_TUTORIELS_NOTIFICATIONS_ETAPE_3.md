@@ -19,9 +19,9 @@
   - sur iPhone, le panneau invite à installer l'application sur l'écran d'accueil.
 - **Catégories** : Actualités et annonces, Nouveautés, Promotions et offres, Conseils et informations utiles. L'audience d'un envoi est relue au moment de la réservation : une personne désabonnée entre-temps passe en `revoque` et ne reçoit rien.
 
-## Ce qui est prêt côté serveur (non appliqué, non déployé)
+## Ce qui est prêt côté serveur local et état distant constaté
 
-- Dans la migration `20261210090000_marketing_campagnes.sql`, avec son retour arrière :
+- Dans le fichier local `20261210090000_marketing_campagnes.sql`, avec son retour arrière :
   - les seuls services Push acceptés sont ceux de Google, Mozilla, Apple et Microsoft ;
   - les clés de l'abonnement sont contrôlées ;
   - un frein limite les abonnements créés par des robots ;
@@ -36,12 +36,20 @@
   - lance la purge à chaque passage.
 - La planification est préparée dans `supabase/functions/envoyer-campagnes/planification.sql`, avec pg_cron, pg_net et Vault. Elle **n'est pas activée**, et son geste inverse `cron.unschedule` est fourni.
 
+Une lecture seule du projet Supabase `jsaggenlgszbosgjymmz` a confirmé que le schéma marketing est
+déjà présent sous la migration distante `20261208111231` (`marketing_campagnes`), avec RLS activé,
+les contraintes attendues et les RPC critiques. Cette session n'a rien appliqué. La fonction Edge
+`envoyer-campagnes` n'est pas déployée, aucune ligne n'est présente dans `marketing_moteur` et
+l'activation des secrets/planification n'a pas été vérifiée ni effectuée.
+
 ## Ce qui nécessite encore des secrets ou une configuration Supabase
 
-1. Appliquer la migration.
+1. Comparer et réconcilier explicitement la migration distante `20261208111231` avec le fichier local
+   `20261210090000_marketing_campagnes.sql`; ne pas la rejouer aveuglément.
 2. Générer de vraies clés VAPID et poser les secrets de la fonction (voir son README).
 3. Déployer `envoyer-campagnes`.
 4. Exécuter `planification.sql` en remplaçant les valeurs factices.
+5. Vérifier un passage réel via `marketing_moteur` avant toute annonce d'activation.
 
 ## Tests réalisés
 

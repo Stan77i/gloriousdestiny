@@ -1,21 +1,38 @@
-# Préparation PWA (Phase 12)
+# PWA et fonctionnement hors connexion
 
-La PWA n'est pas encore active. La Phase 2 a seulement préparé le terrain.
+La coquille PWA et le socle métier hors connexion sont actifs sur la branche
+`reprise-phase-5-operations`. Le cache local ne remplace jamais l’autorité de
+Supabase : les droits, les rôles et les validations restent contrôlés au serveur.
 
 ## Déjà en place
 
 - `index.html` : `theme-color`, `color-scheme`, `viewport-fit=cover` (encoches des téléphones).
-- `src/hooks/useEnLigne.ts` + `BandeauHorsLigne` : la cliente est prévenue quand le réseau est coupé.
+- `src/hooks/useEnLigne.ts` + `BandeauHorsLigne` : l’état réseau est visible et les domaines pris en charge sont explicités.
 - Espace admin chargé à la demande (`lazy`) : le site public reste léger à installer.
-- Aucune logique métier dans le navigateur : rien à resynchroniser après une coupure.
+- `public/sw.js` : coquille et assets précachés, navigation avec repli hors ligne et activation différée.
+- IndexedDB (avec repli mémoire) : cache de lectures autorisées séparé par compte et file d’opérations persistante.
+- Synchronisation sur retour `online`, focus et intervalle de deux minutes, avec verrou par compte.
 
-## À faire en Phase 12
+## Domaines pris en charge
 
-1. Manifest (`public/manifest.webmanifest`) : nom, couleurs noir/doré/ivoire, icônes 192/512 et maskable (à partir du logo final de la Phase 3).
-2. Service worker (outil à choisir à ce moment-là, par exemple `vite-plugin-pwa`).
-3. Stratégie de cache :
-   - **mis en cache** : coquille de l'application, polices, images produits ;
-   - **jamais mis en cache** : disponibilité du stock, commandes, rendez-vous, pages `/admin` ;
-   - **commander et réserver exigent le réseau** : pas de commande hors ligne (pas de stock fantôme, voir ARCHITECTURE.md section H).
-4. Invite d'installation et page hors ligne.
-5. Tests Lighthouse PWA sur mobile réel.
+- Dépenses : RPC `enregistrer_depense`, avec clé d’idempotence conservée dans la file.
+- Réceptions fournisseur : RPC `receptionner`, avec `cle_idempotence` serveur.
+- Versements : RPC `ajouter_paiement`, avec `cle_idempotence` serveur.
+
+Chaque opération reste en attente jusqu’à confirmation serveur. Une erreur réseau
+est réessayable ; un refus métier est conservé comme refusé et visible dans
+`/admin/synchronisation`. La déconnexion ne supprime plus les opérations non
+confirmées du compte.
+
+## Domaines volontairement exclus
+
+Les ventes, commandes et rendez-vous ne sont pas mis en file hors ligne. Leur
+contrat d’idempotence, leurs conflits de stock/créneaux et leurs effets
+transactionnels doivent être démontrés avant toute extension.
+
+## Limites de validation
+
+Les tests automatisés et le build couvrent le socle. Un parcours authentifié
+réel et une coupure réseau dans un navigateur avec compte autorisé restent à
+valider lorsqu’un tel environnement sera disponible. Aucun compte n’a été
+inventé pour combler cette limite.
