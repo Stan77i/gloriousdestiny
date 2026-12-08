@@ -18,17 +18,25 @@ beforeEach(() => {
 })
 
 describe('PanneauPush', () => {
-  it('explique avant de demander, et n’active qu’après un choix et un toucher', async () => {
+  it('présélectionne le marketing et n’active qu’après le toucher d’autorisation', async () => {
     push.lireEtat.mockResolvedValue({ etat: 'inactif', cle: CLE, expire: false })
-    push.activer.mockResolvedValue({ etat: 'actif', cle: CLE, sujets: ['offres'] })
+    push.activer.mockResolvedValue({
+      etat: 'actif',
+      cle: CLE,
+      sujets: ['actualites', 'nouveautes', 'offres', 'conseils'],
+    })
     render(<PanneauPush cible="public" />)
     const bouton = await screen.findByRole('button', { name: 'Activer les notifications' })
     expect(screen.getByText(/Vous choisissez les sujets/)).toBeInTheDocument()
-    expect(bouton).toBeDisabled()
+    expect(bouton).not.toBeDisabled()
     expect(push.activer).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('checkbox', { name: /Promotions et offres/ }))
     fireEvent.click(bouton)
-    expect(push.activer).toHaveBeenCalledWith('public', CLE, ['offres'], undefined)
+    expect(push.activer).toHaveBeenCalledWith(
+      'public',
+      CLE,
+      ['actualites', 'nouveautes', 'offres', 'conseils'],
+      undefined,
+    )
     expect(await screen.findByText('Activées sur cet appareil')).toBeInTheDocument()
   })
 

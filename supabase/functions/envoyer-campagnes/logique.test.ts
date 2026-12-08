@@ -19,16 +19,16 @@ const ENV: Record<string, string> = {
 }
 
 describe('configuration', () => {
-  it('envoi coupé par défaut, URLs normalisées', () => {
+  it('envoi actif par défaut, arrêt explicite et URLs normalisées', () => {
     const r = lireConfig((n) => ENV[n])
     expect(r.ok).toBe(true)
     if (r.ok) {
-      expect(r.config.envoiActif).toBe(false)
+      expect(r.config.envoiActif).toBe(true)
       expect(r.config.urlSite).toBe('https://exemple.test/site')
       expect(r.config.supabaseUrl).toBe('https://projet-test.supabase.co')
     }
-    const actif = lireConfig((n) => (n === 'MARKETING_ENVOI_ACTIF' ? 'oui' : ENV[n]))
-    expect(actif.ok && actif.config.envoiActif).toBe(true)
+    const coupe = lireConfig((n) => (n === 'MARKETING_ENVOI_ACTIF' ? 'non' : ENV[n]))
+    expect(coupe.ok && coupe.config.envoiActif).toBe(false)
   })
   it('liste les noms manquants, jamais les valeurs', () => {
     const r = lireConfig((n) => (n === 'VAPID_PRIVATE_KEY' ? undefined : ENV[n]))

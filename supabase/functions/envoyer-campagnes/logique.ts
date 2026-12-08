@@ -22,7 +22,7 @@ export type Config = {
   vapidPrivee: string
   vapidSujet: string
   urlSite: string
-  /** Interrupteur : sans « oui », la fonction signale son passage mais n'envoie rien. */
+  /** Interrupteur : seul « non » coupe l'envoi ; l'activation est le comportement standard. */
   envoiActif: boolean
 }
 
@@ -60,7 +60,7 @@ export function lireConfig(
       vapidPrivee: v('VAPID_PRIVATE_KEY'),
       vapidSujet: v('VAPID_SUBJECT'),
       urlSite: v('SITE_URL').replace(/\/+$/, ''),
-      envoiActif: v('MARKETING_ENVOI_ACTIF') === 'oui',
+      envoiActif: v('MARKETING_ENVOI_ACTIF') !== 'non',
     },
   }
 }

@@ -65,7 +65,9 @@ function Categories({
  */
 export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }) {
   const [etat, setEtat] = useState<EtatPush | null>(null)
-  const [choix, setChoix] = useState<CategorieMarketing[]>([])
+  const [choix, setChoix] = useState<CategorieMarketing[]>(() =>
+    cible === 'public' ? [...CATEGORIES_MARKETING] : [],
+  )
   const [erreur, setErreur] = useState<string | null>(null)
   const [enCours, setEnCours] = useState(false)
   const [nonMerci, setNonMerci] = useState(
