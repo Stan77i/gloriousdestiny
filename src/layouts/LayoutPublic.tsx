@@ -11,7 +11,6 @@ import { SITE } from '@/config/site'
 import { useAuth } from '@/features/auth/useAuth'
 import { useParametresPublics } from '@/features/catalogue/requetes'
 import { usePanier } from '@/features/panier/usePanier'
-import { CentreCliente } from '@/features/notifications/cliente/CentreCliente'
 import { SelecteurTheme } from '@/features/theme/SelecteurTheme'
 import { BoutonWhatsApp } from '@/features/whatsapp/BoutonWhatsApp'
 import { cx } from '@/lib/cx'
@@ -184,7 +183,6 @@ export function LayoutPublic() {
             <div className="hidden xl:block">
               <SelecteurTheme />
             </div>
-            <CentreCliente />
             {/* Téléphone : panier et menu sont dans la barre d'onglets du bas. */}
             <div className="hidden lg:block">
               <LienPanier />

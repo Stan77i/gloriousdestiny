@@ -97,6 +97,14 @@ function lireMemoire(env: Environnement, cle: string): Memoire | null {
   }
 }
 
+/**
+ * Certains navigateurs mobiles renvoient encore du base64 classique dans
+ * PushSubscription.toJSON(). La base attend la variante URL-safe.
+ */
+function versBase64Url(valeur: string): string {
+  return valeur.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
 /** Clé publique VAPID (base64url) → octets attendus par pushManager.subscribe. */
 export function octetsCle(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = (base64url + '='.repeat((4 - (base64url.length % 4)) % 4))
@@ -113,7 +121,7 @@ function versAbonnement(s: PushSubscription): service.AbonnementNavigateur {
   const p256dh = j.keys?.['p256dh']
   const auth = j.keys?.['auth']
   if (!j.endpoint || !p256dh || !auth) throw new Error('Abonnement du navigateur incomplet')
-  return { endpoint: j.endpoint, p256dh, auth }
+  return { endpoint: j.endpoint, p256dh: versBase64Url(p256dh), auth: versBase64Url(auth) }
 }
 
 function estAbonnementInvalide(erreur: unknown): boolean {

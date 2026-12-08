@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router'
 import { Bouton } from '@/components/ui/Bouton'
 import { Interrupteur } from '@/components/ui/Champs'
 import { Modale } from '@/components/ui/Modale'
-import { PanneauPush } from '@/features/push/PanneauPush'
 import { cx } from '@/lib/cx'
 import { activerAlerteNavigateur, alerteNavigateurActive } from '../navigateur'
 import { basculerType, marquerLues, toutOublier, TYPES_CLIENTE, type TypeCliente } from './memoire'
@@ -143,9 +142,6 @@ export function CentreCliente() {
               Oublier mes suivis sur cet appareil
             </Bouton>
           </section>
-          <div className="border-t border-filet pt-5">
-            <PanneauPush cible="public" />
-          </div>
         </div>
       </Modale>
     </>
