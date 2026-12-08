@@ -4,7 +4,7 @@
 
 - Branche de travail : `reprise-phase-5-operations`.
 - `main` reste inchangée à `2db49f1` (`fix: update catalogue prices 2026-12`).
-- Dernier commit local de cette reprise : `a03bc96` (`docs: consigner la verification navigateur admin`).
+- Dernier commit fonctionnel avant livraison : `7a4cf0f` (`feat: finaliser les opérations hors connexion`). Le commit de livraison documentaire est créé séparément après le contrôle final.
 - Cette session n'a exécuté aucune écriture Supabase, aucun déploiement et aucun push. En lecture seule,
   le projet `jsaggenlgszbosgjymmz` indique toutefois que la migration distante `20261208111231`
   (`marketing_campagnes`) est déjà appliquée ; le schéma présent correspond au marketing local,
@@ -46,13 +46,13 @@ lint, formatage, build et contrôle des secrets. Les tests ciblés hors connexio
 dans 5 fichiers) et les tests tutoriels/notifications passent (64). Les avertissements jsdom
 (`scrollBy`, `act`) et la taille de chunk Vite restent non bloquants.
 
-## Prochaines actions exactes
+## Limites restantes
 
-1. Rejouer le check complet et vérifier le statut Git avant le commit final.
-2. Effectuer une vérification navigateur réelle avec un compte de test autorisé si un tel compte est fourni ; ne pas déclarer ce parcours validé sans session.
-3. Pour ventes/rendez-vous, inspecter les RPC et préparer uniquement une proposition d’idempotence/migration, sans l’appliquer.
-4. Pour Push marketing, ne pas rejouer la migration locale sans comparer d'abord la version distante
-   `20261208111231` et le fichier local `20261210090000`. Avant toute mise en service, obtenir une
-   autorisation explicite pour les secrets, le déploiement Edge et la planification ; vérifier ensuite
-   un passage réel via `marketing_moteur`.
-5. Créer un commit local séparé par chantier et ne jamais pousser automatiquement.
+Le parcours navigateur authentifié et une coupure réseau réelle avec compte autorisé restent à valider lorsqu’un tel environnement sera disponible ; aucun résultat n’est extrapolé sans session.
+
+Les ventes, commandes, sorties de stock et rendez-vous restent en ligne uniquement jusqu’à démonstration de leur idempotence serveur et de leurs politiques de conflit. Pour Push marketing, ne pas rejouer la migration locale sans comparer d'abord la version distante
+`20261208111231` et le fichier local `20261210090000`. Avant toute mise en service, obtenir une
+autorisation explicite pour les secrets, le déploiement Edge et la planification ; vérifier ensuite
+un passage réel via `marketing_moteur`.
+
+La livraison reste locale sur `reprise-phase-5-operations` : aucun push, aucune fusion, aucun déploiement et aucune opération Supabase n’ont été effectués.
