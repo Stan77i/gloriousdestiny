@@ -160,12 +160,12 @@ do $$ begin
   assert (select prix_fcfa from public.produits where id = '20000000-0000-0000-0000-000000000001') = 1500, 'ventes ne modifie pas les prix';
 end $$;
 
--- 21. Les 7 produits d'origine sont toujours là ; chaque stock initial passe par un mouvement.
+-- 21. Les 7 produits d'origine restent là ; les nouveaux formats sans quantité sont exclus.
 do $$ begin
   assert (select count(*) from public.produits where slug in ('hair-curl-mousse', 'glue-residue-remover-shampoo',
     'lace-melting-spray', 'lace-glue', 'wax-stick', 'lace-glue-remover-spray', 'braid-gel')) = 7, 'les 7 produits d''origine';
   assert (select count(*) from public.mouvements_stock where cle_idempotence like 'stock-initial-%')
-       = (select count(*) from public.variantes v where v.sku like 'GD-%'), 'stock initial par mouvements, un par format';
+       = (select count(*) from public.variantes v where v.sku like 'GD-%' and v.sku <> 'GD-CEC-GRAND'), 'stock initial par mouvements, un par format avec quantité communiquée';
 end $$;
 
 select 'TOUS LES TESTS SQL SONT PASSÉS' as resultat;
