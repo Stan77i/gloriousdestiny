@@ -30,11 +30,12 @@ function GestionHorsLigne({ client }: { client: ReturnType<typeof creerClientReq
   const auth = useAuth()
   const precedent = useRef<string | null>(null)
   useEffect(() => {
+    const arreterPublic = installerDeclencheurs('public')
     if (auth.statut !== 'connecte') {
       if (precedent.current) void viderCacheCompte(precedent.current)
       precedent.current = null
       client.clear()
-      return
+      return arreterPublic
     }
     const compteId = auth.session.user.id
     precedent.current = compteId
@@ -46,6 +47,7 @@ function GestionHorsLigne({ client }: { client: ReturnType<typeof creerClientReq
     return () => {
       arreterCache()
       arreterDeclencheurs()
+      arreterPublic()
     }
   }, [auth, client])
   return null

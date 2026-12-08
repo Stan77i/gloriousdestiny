@@ -379,6 +379,7 @@ export type NouveauProduit = {
 }
 
 export type ReceptionEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+export type StockEnAttente = { statut: 'en_attente'; cleIdempotence: string }
 
 type ReceptionHorsLigne = {
   compteId: string
@@ -407,6 +408,40 @@ async function executerReception(charge: Record<string, unknown>): Promise<strin
   return data
 }
 
+async function executerAjustement(charge: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase().rpc('ajuster_stock', {
+    p_variante_id: charge['variante_id'] as never,
+    p_delta: charge['delta'] as never,
+    p_motif: charge['motif'] as never,
+    p_cle_idempotence: charge['cle_idempotence'] as never,
+    p_confirme: charge['confirme'] as never,
+  })
+  if (error) throw versErreurApp(error)
+  return data
+}
+
+async function executerPerte(charge: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase().rpc('declarer_perte', {
+    p_variante_id: charge['variante_id'] as never,
+    p_quantite: charge['quantite'] as never,
+    p_motif: charge['motif'] as never,
+    p_cle_idempotence: charge['cle_idempotence'] as never,
+  })
+  if (error) throw versErreurApp(error)
+  return data
+}
+
+async function executerInventaire(charge: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase().rpc('corriger_inventaire', {
+    p_variante_id: charge['variante_id'] as never,
+    p_quantite_comptee: charge['quantite_comptee'] as never,
+    p_motif: charge['motif'] as never,
+    p_cle_idempotence: charge['cle_idempotence'] as never,
+  })
+  if (error) throw versErreurApp(error)
+  return data
+}
+
 export const operationsStock = {
   async ajuster(
     varianteId: string,
@@ -414,15 +449,28 @@ export const operationsStock = {
     motif: string,
     cle: string,
     confirme: boolean,
-  ): Promise<void> {
-    const { error } = await supabase().rpc('ajuster_stock', {
-      p_variante_id: varianteId,
-      p_delta: delta,
-      p_motif: motif,
-      p_cle_idempotence: cle,
-      p_confirme: confirme,
-    })
-    if (error) throw versErreurApp(error)
+    compteId = '',
+  ): Promise<unknown> {
+    const charge = {
+      variante_id: varianteId,
+      delta,
+      motif,
+      cle_idempotence: cle,
+      confirme,
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await ajouterOperation({
+        id: cle,
+        compteId,
+        type: 'stock_ajustement',
+        charge,
+        creeLe: new Date().toISOString(),
+        tentatives: 0,
+        statut: 'en_attente',
+      })
+      return { statut: 'en_attente', cleIdempotence: cle } satisfies StockEnAttente
+    }
+    return executerAjustement(charge)
   },
   async deverrouiller(varianteId: string, motif: string): Promise<void> {
     const { error } = await supabase().rpc('deverrouiller_stock', {
@@ -513,29 +561,59 @@ export const operationsStock = {
     }
     return executerReception(charge)
   },
-  async perte(varianteId: string, quantite: number, motif: string, cle: string): Promise<void> {
-    const { error } = await supabase().rpc('declarer_perte', {
-      p_variante_id: varianteId,
-      p_quantite: quantite,
-      p_motif: motif,
-      p_cle_idempotence: cle,
-    })
-    if (error) throw versErreurApp(error)
+  async perte(
+    varianteId: string,
+    quantite: number,
+    motif: string,
+    cle: string,
+    compteId = '',
+  ): Promise<unknown> {
+    const charge = {
+      variante_id: varianteId,
+      quantite,
+      motif,
+      cle_idempotence: cle,
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await ajouterOperation({
+        id: cle,
+        compteId,
+        type: 'stock_perte',
+        charge,
+        creeLe: new Date().toISOString(),
+        tentatives: 0,
+        statut: 'en_attente',
+      })
+      return { statut: 'en_attente', cleIdempotence: cle } satisfies StockEnAttente
+    }
+    return executerPerte(charge)
   },
   async inventaire(
     varianteId: string,
     compte: number,
     motif: string,
     cle: string,
-  ): Promise<number> {
-    const { data, error } = await supabase().rpc('corriger_inventaire', {
-      p_variante_id: varianteId,
-      p_quantite_comptee: compte,
-      p_motif: motif,
-      p_cle_idempotence: cle,
-    })
-    if (error) throw versErreurApp(error)
-    return data
+    compteId = '',
+  ): Promise<unknown> {
+    const charge = {
+      variante_id: varianteId,
+      quantite_comptee: compte,
+      motif,
+      cle_idempotence: cle,
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await ajouterOperation({
+        id: cle,
+        compteId,
+        type: 'stock_inventaire',
+        charge,
+        creeLe: new Date().toISOString(),
+        tentatives: 0,
+        statut: 'en_attente',
+      })
+      return { statut: 'en_attente', cleIdempotence: cle } satisfies StockEnAttente
+    }
+    return executerInventaire(charge)
   },
   async alertes(
     produitId: string,
@@ -571,3 +649,6 @@ export const operationsStock = {
 }
 
 enregistrerExecuteur('reception', executerReception)
+enregistrerExecuteur('stock_ajustement', executerAjustement)
+enregistrerExecuteur('stock_perte', executerPerte)
+enregistrerExecuteur('stock_inventaire', executerInventaire)

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { STATUTS_PAIEMENT, type ModePaiement } from '@/domain/statuts'
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -60,28 +62,56 @@ export type NouvelleCommande = {
   notes?: string | undefined
 }
 
-export async function creerCommande(c: NouvelleCommande): Promise<ResumeCommande> {
-  const { data, error } = await supabase().rpc('creer_commande', {
-    p_commande: {
-      cle_idempotence: c.cleIdempotence,
-      cliente: {
-        nom: c.cliente.nom,
-        telephone: c.cliente.telephone,
-        email: c.cliente.email ?? null,
-      },
-      adresse: {
-        ville_id: c.adresse.villeId,
-        quartier: c.adresse.quartier,
-        adresse: c.adresse.adresse ?? null,
-        point_de_repere: c.adresse.pointDeRepere,
-      },
-      lignes: c.lignes.map((l) => ({ variante_id: l.varianteId, quantite: l.quantite })),
-      notes: c.notes ?? null,
+export type CommandeEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+function chargeCommande(c: NouvelleCommande): Record<string, unknown> {
+  return {
+    cle_idempotence: c.cleIdempotence,
+    cliente: {
+      nom: c.cliente.nom,
+      telephone: c.cliente.telephone,
+      email: c.cliente.email ?? null,
     },
+    adresse: {
+      ville_id: c.adresse.villeId,
+      quartier: c.adresse.quartier,
+      adresse: c.adresse.adresse ?? null,
+      point_de_repere: c.adresse.pointDeRepere,
+    },
+    lignes: c.lignes.map((l) => ({ variante_id: l.varianteId, quantite: l.quantite })),
+    notes: c.notes ?? null,
+  }
+}
+
+async function executerCommande(charge: Record<string, unknown>): Promise<ResumeCommande> {
+  const { data, error } = await supabase().rpc('creer_commande', {
+    p_commande: charge as never,
   })
   if (error) throw versErreurApp(error)
   return schemaResume.parse(data)
 }
+
+export async function creerCommande(
+  c: NouvelleCommande,
+  compteId = 'public',
+): Promise<ResumeCommande | CommandeEnAttente> {
+  const charge = chargeCommande(c)
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await ajouterOperation({
+      id: c.cleIdempotence,
+      compteId,
+      type: 'commande',
+      charge,
+      creeLe: new Date().toISOString(),
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+    return { statut: 'en_attente', cleIdempotence: c.cleIdempotence }
+  }
+  return executerCommande(charge)
+}
+
+enregistrerExecuteur('commande', executerCommande)
 
 /** Suivi public : référence + téléphone. `null` si aucune commande ne correspond. */
 export async function suivreCommande(

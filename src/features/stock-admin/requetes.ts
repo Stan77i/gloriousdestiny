@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/features/auth/useAuth'
 import {
   chargerTableauStock,
   listerCategories,
@@ -135,11 +136,20 @@ type Operation =
 
 export function useOperationStock() {
   const invalider = useInvalider()
+  const auth = useAuth()
+  const compteId = auth.statut === 'connecte' ? auth.session.user.id : ''
   return useMutation({
     mutationFn: async (o: Operation): Promise<unknown> => {
       switch (o.type) {
         case 'ajuster':
-          return operationsStock.ajuster(o.varianteId, o.delta, o.motif, o.cle, o.confirme)
+          return operationsStock.ajuster(
+            o.varianteId,
+            o.delta,
+            o.motif,
+            o.cle,
+            o.confirme,
+            compteId,
+          )
         case 'deverrouiller':
           return operationsStock.deverrouiller(o.varianteId, o.motif)
         case 'creer_produit':
@@ -149,9 +159,9 @@ export function useOperationStock() {
         case 'article':
           return operationsStock.modifierArticle(o)
         case 'perte':
-          return operationsStock.perte(o.varianteId, o.quantite, o.motif, o.cle)
+          return operationsStock.perte(o.varianteId, o.quantite, o.motif, o.cle, compteId)
         case 'inventaire':
-          return operationsStock.inventaire(o.varianteId, o.compte, o.motif, o.cle)
+          return operationsStock.inventaire(o.varianteId, o.compte, o.motif, o.cle, compteId)
         case 'alertes':
           return operationsStock.alertes(o.produitId, o.seuil, o.delaiAppro, o.securite)
         case 'reception':

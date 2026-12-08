@@ -34,7 +34,8 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 
 ## Ce qui reste incomplet ou non validé
 
-- Les ventes comptoir, sorties de stock et rendez-vous ne sont pas branchés à la file hors ligne. Leurs contrats d’idempotence et leurs effets métier doivent être vérifiés avant toute mise en file. Les versements fournisseurs sont, eux, couverts par `ajouter_paiement`.
+- Les créations idempotentes de commandes, ventes comptoir, demandes de prestation, réservations de rendez-vous, ainsi que les ajustements, pertes et inventaires de stock sont branchés à la file hors ligne. Les RPC serveur correspondantes ont été vérifiées localement : la clé rejouée renvoie le résultat existant ou applique les contrôles métier serveur.
+- Les transitions de commande (confirmer, expédier, livrer, annuler, retour) et de rendez-vous (confirmer, annuler, clôturer, reprogrammer) restent volontairement en ligne uniquement : les RPC actuelles n’acceptent pas de clé d’idempotence de rejeu.
 - Le parcours navigateur réel de `/admin/depenses` n’a pas été déclaré terminé : les tests automatisés couvrent les fonctions et la compilation, mais une vérification manuelle avec un compte de test reste nécessaire.
 - Le service worker `public/sw.js` précache surtout la coquille et les assets. Les écrans admin et les données métier ne sont pas rendus entièrement disponibles hors ligne par le service worker; le cache IndexedDB est la brique actuellement utilisée pour les lectures autorisées.
 - La restauration du cache reste volontairement limitée aux clés blanches connues. Toute nouvelle requête admin doit être ajoutée explicitement après vérification de son caractère non sensible; il ne faut pas restaurer des droits, profils ou données privées par défaut.
@@ -43,15 +44,15 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 
 ## Adaptations nécessaires avant ventes et rendez-vous hors ligne
 
-Avant d’ajouter un exécuteur `vente`, il faut confirmer que l’API serveur accepte une `cle_idempotence` unique et retourne le résultat de la vente existante lorsqu’une même clé est rejouée. La transaction doit englober la vente, les lignes, le paiement éventuel et le mouvement de stock; une seconde exécution ne doit ni recréer la vente ni décrémenter le stock deux fois. Les conflits de stock doivent produire un refus métier explicite et non une nouvelle tentative infinie. L’annulation et le retour doivent avoir leurs propres clés et opérations inverses.
+L’exécuteur `vente` est intégré : l’API serveur accepte une `cle_idempotence` unique et retourne la vente existante en cas de rejeu. La transaction couvre vente, lignes, paiements et mouvement de stock ; les conflits de stock restent des refus métier serveur. L’annulation et le retour restent en ligne uniquement, sans contrat de rejeu dédié.
 
-Avant d’ajouter un exécuteur `rendez-vous`, il faut confirmer une clé d’idempotence unique sur la demande de création/modification, une réponse déterministe en cas de rejeu et une validation serveur des créneaux au moment de la synchronisation. Un créneau devenu indisponible doit rester `refusee` avec motif lisible; les modifications et annulations doivent être des opérations distinctes et ordonnées. Aucune migration n’a été créée pour ces domaines.
+L’exécuteur `rendez-vous` est intégré pour la création : la clé est unique, le serveur revalide le créneau et les conflits lors du rejeu. Les modifications et annulations restent des opérations distinctes en ligne uniquement, sans clé de rejeu dédiée.
 
 Pour chaque nouveau domaine, il faudra aussi définir la politique de conflit, le payload minimal non sensible, l’ordre entre opérations dépendantes et l’affichage d’une dernière actualisation sans laisser le cache contourner `RequireStaff` ou les RLS Supabase.
 
 ## Vérifications effectuées
 
-Le check complet est vert : 482 tests dans 63 fichiers, typecheck, lint, formatage, build et contrôle des secrets. Les tests ciblés hors ligne passent : 10 tests dans 5 fichiers (`persistance`, `synchronisation`, dépenses, réceptions, versements). Les tests ciblés tutoriels/notifications passent (64/64). Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) et l’avertissement de taille de chunk Vite ne sont pas des échecs.
+Le typecheck et les tests ciblés des nouvelles opérations passent : 22 tests dans 3 fichiers, incluant commandes, ventes, prestations, rendez-vous et stock. Le check complet doit être relancé avant livraison finale. Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) et l’avertissement de taille de chunk Vite ne sont pas des échecs.
 
 Le contrôle ciblé des routes et de l’écran d’erreur passe également : 49 tests. Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs. Relancer `npm run -s check` après le dernier formatage avant tout commit final; le dernier passage complet avait encore révélé des échecs de tests de navigation causés par une entrée ajoutée dans une barre partagée, entrée retirée depuis.
 
@@ -88,5 +89,5 @@ npm run test:db # seulement si une base locale est explicitement disponible
 2. Relire ce document, `docs/PWA.md`, `docs/SECURITE_AUTH.md` et les contrats des RPC avant toute extension.
 3. Exécuter le check complet et inspecter tout échec réel avant de modifier le code.
 4. Ne pas toucher à Supabase distant, ne pas appliquer de migration et ne rien pousser sans autorisation.
-5. Pour ventes/rendez-vous, produire d’abord une analyse des contrats et tests d’idempotence; ne pas les déclarer hors ligne sur la seule base du moteur générique.
+5. Ne mettre en file que les créations idempotentes déjà documentées ; laisser les transitions sans clé d’idempotence en ligne uniquement.
 6. Conserver les commits locaux cohérents et documenter chaque limite non vérifiée.
