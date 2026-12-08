@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f0f0e" />
+    <title>Glorious Destiny — hors connexion</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Arial, sans-serif;
+        background: #0f0f0e;
+        color: #f7f1e5;
+      }
+      body {
+        box-sizing: border-box;
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      main {
+        width: min(100%, 32rem);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 16px;
+        color: #d9ad55;
+        font-size: 1.6rem;
+      }
+      p {
+        margin: 0;
+        line-height: 1.6;
+      }
+      .carte {
+        border: 1px solid #5d4b2b;
+        border-radius: 16px;
+        padding: 32px 24px;
+        background: #171613;
+      }
+      .action {
+        display: inline-block;
+        margin-top: 24px;
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 20px;
+        background: #d9ad55;
+        color: #0f0f0e;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="carte" role="status" aria-live="polite">
+      <h1>Vous êtes hors connexion</h1>
+      <p>
+        La boutique reste consultable si elle a déjà été ouverte. Les commandes, réservations et
+        actions de l’espace équipe nécessitent le retour du réseau.
+      </p>
+      <button class="action" type="button" onclick="location.reload()">Réessayer</button>
+    </main>
+  </body>
+</html>

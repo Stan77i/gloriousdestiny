@@ -1,21 +1,31 @@
-# Préparation PWA (Phase 12)
+# PWA et fonctionnement hors connexion
 
-La PWA n'est pas encore active. La Phase 2 a seulement préparé le terrain.
+La coquille PWA est active en production. Le service worker est enregistré uniquement en
+production et son activation reste coordonnée avec les opérations et les saisies en cours.
 
 ## Déjà en place
 
 - `index.html` : `theme-color`, `color-scheme`, `viewport-fit=cover` (encoches des téléphones).
 - `src/hooks/useEnLigne.ts` + `BandeauHorsLigne` : la cliente est prévenue quand le réseau est coupé.
+- `public/offline.html` : écran de repli autonome, également utilisable pour l'espace équipe.
 - Espace admin chargé à la demande (`lazy`) : le site public reste léger à installer.
 - Aucune logique métier dans le navigateur : rien à resynchroniser après une coupure.
 
-## À faire en Phase 12
+## Stratégie de cache en place
 
-1. Manifest (`public/manifest.webmanifest`) : nom, couleurs noir/doré/ivoire, icônes 192/512 et maskable (à partir du logo final de la Phase 3).
-2. Service worker (outil à choisir à ce moment-là, par exemple `vite-plugin-pwa`).
-3. Stratégie de cache :
-   - **mis en cache** : coquille de l'application, polices, images produits ;
-   - **jamais mis en cache** : disponibilité du stock, commandes, rendez-vous, pages `/admin` ;
-   - **commander et réserver exigent le réseau** : pas de commande hors ligne (pas de stock fantôme, voir ARCHITECTURE.md section H).
-4. Invite d'installation et page hors ligne.
-5. Tests Lighthouse PWA sur mobile réel.
+- **mis en cache** : coquille publique déjà visitée, assets Vite, icônes, polices et manifeste ;
+- **repli** : `offline.html` si aucune page publique n'est disponible ;
+- **jamais mis en cache** : Supabase, stock, commandes, rendez-vous et espace `/admin` ;
+- **commander et réserver exigent le réseau** : aucune file métier hors connexion (pas de stock
+  fantôme, voir `ARCHITECTURE.md`, section H).
+
+Le cache est versionné par publication. Une mise à jour attend un geste sûr et ne force pas de
+rechargement pendant une saisie ou une opération.
+
+## Limites et validation restante
+
+Le mode hors connexion ne promet pas la consultation de données qui n'ont pas encore été chargées
+en ligne. La validation sur Android et iPhone doit encore être faite sur un déploiement HTTPS réel :
+ouvrir une page publique, couper le réseau, naviguer vers une page déjà visitée puis vérifier le
+repli, et confirmer qu'une commande, une réservation ou une action `/admin` reste bloquée sans
+réseau.

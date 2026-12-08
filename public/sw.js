@@ -10,6 +10,8 @@ const VERSION = `gd-${new URL(self.location.href).searchParams.get('v') ?? '1'}`
 const PAGES = `${VERSION}-pages`
 const FICHIERS = `${VERSION}-fichiers`
 const RACINE = new URL('./', self.location).href
+const HORS_LIGNE = new URL('offline.html', self.location).href
+const ADMIN = new URL('admin', self.location).pathname.replace(/\/$/, '')
 
 // Notifications Web Push (chantier tutoriels & notifications) : fichier séparé, public/sw-push.js.
 // En cas d'échec de chargement, le cache et les mises à jour continuent de fonctionner.
@@ -23,7 +25,12 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(PAGES)
-      .then((c) => c.add(RACINE))
+      .then((c) =>
+        Promise.all([
+          c.add(RACINE).catch(() => undefined),
+          c.add(HORS_LIGNE).catch(() => undefined),
+        ]),
+      )
       .catch(() => undefined),
   )
 })
@@ -50,14 +57,25 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return
 
   if (req.mode === 'navigate') {
+    // L’espace équipe ne doit jamais devenir une réponse de secours persistante.
+    // Ses données restent toujours servies par le réseau et l’écran offline est neutre.
+    const estAdmin = url.pathname === ADMIN || url.pathname.startsWith(`${ADMIN}/`)
     e.respondWith(
       fetch(req)
         .then((rep) => {
-          const copie = rep.clone()
-          caches.open(PAGES).then((c) => c.put(RACINE, copie))
+          if (rep.ok && !estAdmin) {
+            const copie = rep.clone()
+            caches.open(PAGES).then((c) => c.put(req, copie))
+          }
           return rep
         })
-        .catch(() => caches.match(RACINE).then((r) => r || Response.error())),
+        .catch(() =>
+          caches
+            .match(estAdmin ? HORS_LIGNE : req)
+            .then(
+              (r) => r || caches.match(RACINE).then((racine) => racine || caches.match(HORS_LIGNE)),
+            ),
+        ),
     )
     return
   }
