@@ -1,5 +1,6 @@
 import type { CategorieMarketing } from '@/domain/marketing'
 import { estInstallee, estIphone } from '@/features/app/installation'
+import { versErreurApp } from '@/lib/errors/versErreurApp'
 import * as service from '@/services/push.service'
 import { estNonInstalle } from '@/services/marketing.service'
 
@@ -115,6 +116,11 @@ function versAbonnement(s: PushSubscription): service.AbonnementNavigateur {
   return { endpoint: j.endpoint, p256dh, auth }
 }
 
+function estAbonnementInvalide(erreur: unknown): boolean {
+  const a = versErreurApp(erreur)
+  return a.detail === 'Abonnement du navigateur invalide'
+}
+
 async function enregistrerSurServeur(
   env: Environnement,
   cible: Cible,
@@ -221,8 +227,22 @@ export async function activer(
     userVisibleOnly: true,
     applicationServerKey: cleServeur,
   })
-  const a = versAbonnement(abonnement)
-  await enregistrerSurServeur(env, cible, a, sujets)
+  let a = versAbonnement(abonnement)
+  try {
+    await enregistrerSurServeur(env, cible, a, sujets)
+  } catch (e) {
+    // Safari et certains navigateurs peuvent conserver un abonnement ancien après un
+    // renouvellement de clé VAPID. Le serveur le refuse alors. Recréer une seule fois
+    // permet de récupérer l'appareil sans demander à la personne de vider Safari.
+    if (!estAbonnementInvalide(e)) throw e
+    await abonnement.unsubscribe()
+    abonnement = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: cleServeur,
+    })
+    a = versAbonnement(abonnement)
+    await enregistrerSurServeur(env, cible, a, sujets)
+  }
   env.ecrire(
     cleMemoire(cible, userId),
     JSON.stringify(

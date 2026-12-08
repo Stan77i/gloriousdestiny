@@ -83,10 +83,26 @@ describe('PanneauPush', () => {
     ).toBeInTheDocument()
   })
 
-  it('abonnement expiré : invite à réactiver', async () => {
+  it('notifications non activées : invite à réactiver', async () => {
     push.lireEtat.mockResolvedValue({ etat: 'inactif', cle: CLE, expire: true })
     render(<PanneauPush cible="public" />)
-    expect(await screen.findByText('L’abonnement de cet appareil a expiré')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Notifications non activées sur ce téléphone'),
+    ).toBeInTheDocument()
+  })
+
+  it('remplace le refus technique par un message clair', async () => {
+    push.lireEtat.mockResolvedValue({ etat: 'inactif', cle: CLE, expire: false })
+    push.activer.mockRejectedValue({
+      code: '22023',
+      message: 'Abonnement du navigateur invalide',
+    })
+    render(<PanneauPush cible="public" />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Promotions et offres/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Activer les notifications' }))
+    expect(
+      await screen.findByText(/Les notifications ne sont pas activées sur ce téléphone/),
+    ).toBeInTheDocument()
   })
 
   it('équipe : pas de catégories, abonnement du compte', async () => {

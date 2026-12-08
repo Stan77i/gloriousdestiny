@@ -213,8 +213,8 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
     corps = (
       <div className="flex flex-col gap-3">
         {etat.expire && (
-          <Alerte ton="info" titre="L’abonnement de cet appareil a expiré">
-            Réactivez-le pour continuer à recevoir les notifications.
+          <Alerte ton="info" titre="Notifications non activées sur ce téléphone">
+            Appuyez sur « Activer les notifications » pour les réactiver.
           </Alerte>
         )}
         <p className="text-[14px] leading-relaxed text-encre-2">{intro}</p>

@@ -44,6 +44,8 @@ export function messageErreurMarketing(e: unknown): string {
   const a = versErreurApp(e)
   if (a.detail === MODULE_NON_INSTALLE)
     return 'Le module marketing n’est pas encore installé sur la base de données (migration à appliquer).'
+  if (a.detail === 'Abonnement du navigateur invalide')
+    return 'Les notifications ne sont pas activées sur ce téléphone. Appuyez sur « Activer les notifications » pour recommencer.'
   if (a.code === 'validation' && a.detail && !a.detail.includes('violates')) return a.detail
   return a.message
 }

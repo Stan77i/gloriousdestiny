@@ -176,6 +176,21 @@ describe('activer, modifier, désactiver', () => {
     expect(pushManager.subscribe).toHaveBeenCalled()
   })
 
+  it('recrée une fois un abonnement existant rejeté comme invalide par le serveur', async () => {
+    const ancien = abonnement()
+    const { e, service, pushManager } = env({}, { abonnement: ancien })
+    service.abonnerPushPublic.mockRejectedValueOnce(
+      new ErreurApp('validation', 'Abonnement du navigateur invalide'),
+    )
+
+    await expect(activer('public', CLE, ['offres'], undefined, e)).resolves.toMatchObject({
+      etat: 'actif',
+    })
+    expect(ancien.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1)
+    expect(service.abonnerPushPublic).toHaveBeenCalledTimes(2)
+  })
+
   it('équipe : abonnement rattaché au compte', async () => {
     const { e, service, stock } = env()
     expect(await activer('equipe', CLE, [], 'u1', e)).toEqual({
