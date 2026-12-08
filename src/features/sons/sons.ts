@@ -108,7 +108,7 @@ function frappe(c: AudioContext, debut: number) {
   s.start(debut)
 }
 
-export type NomSon = 'tic' | 'bascule' | 'ajout' | 'retrait' | 'bulle' | 'touche'
+export type NomSon = 'tic' | 'bascule' | 'ajout' | 'retrait' | 'bulle' | 'touche' | 'mise-a-jour'
 
 export function jouer(nom: NomSon) {
   if (!reglages.sons) return
@@ -134,6 +134,11 @@ export function jouer(nom: NomSon) {
       break
     case 'bulle':
       note(c, 660, t, 0.12, 0.04, 'sine', 990)
+      break
+    case 'mise-a-jour':
+      // Signal clair mais doux : deux notes ascendantes pour annoncer une nouvelle version.
+      note(c, 784, t, 0.16, 0.055, 'sine')
+      note(c, 1174.7, t + 0.12, 0.28, 0.05, 'sine')
       break
     case 'touche':
       frappe(c, t)

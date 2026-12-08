@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Bouton } from '@/components/ui/Bouton'
 import { useOperationEnCours } from '@/features/app/operations'
 import { appliquerMiseAJour, reporterMiseAJour, useMiseAJour } from '@/features/app/installation'
+import { jouer, vibrer } from '@/features/sons/sons'
 
 /**
  * « Nouvelle version prête : Mettre à jour » (lot 2.2).
@@ -29,6 +30,16 @@ export function BandeauMiseAJour({
   const { prete, masquee } = etat ?? reel
   const enCours = operation ?? operationReelle
 
+  const signalDejaJoue = useRef(false)
+  useEffect(() => {
+    if (prete && !masquee && !signalDejaJoue.current) {
+      signalDejaJoue.current = true
+      jouer('mise-a-jour')
+      vibrer([18, 60, 24])
+    }
+    if (!prete || masquee) signalDejaJoue.current = false
+  }, [masquee, prete])
+
   if (!prete || masquee) return null
 
   const avertir = confirmation && enCours
@@ -36,6 +47,7 @@ export function BandeauMiseAJour({
   return (
     <div
       role="status"
+      aria-live="polite"
       data-sans-operation
       className="fixed inset-x-3 top-[calc(0.5rem+var(--zone-haut))] z-[60] mx-auto flex max-w-xl flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] bg-carte p-3 pl-4 shadow-flottant sm:flex-nowrap"
     >
