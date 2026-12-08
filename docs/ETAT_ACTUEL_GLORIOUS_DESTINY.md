@@ -50,6 +50,12 @@ Avant les changements de cette reprise, `npm run -s check` était vert avec 472 
 
 Le contrôle ciblé des routes et de l’écran d’erreur passe également : 49 tests. Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs. Relancer `npm run -s check` après le dernier formatage avant tout commit final; le dernier passage complet avait encore révélé des échecs de tests de navigation causés par une entrée ajoutée dans une barre partagée, entrée retirée depuis.
 
+### Vérification navigateur du 8 décembre 2026
+
+Le serveur Vite local a été ouvert dans le navigateur sandbox avec une configuration publique de test non persistée. Les routes `/admin/depenses` et `/admin/synchronisation` redirigent toutes deux vers `/connexion` sans session, ce qui confirme la protection de l’espace admin dans ce parcours. Le formulaire de connexion et la vitrine se rendent correctement après fourniture des variables publiques de test.
+
+Aucun compte autorisé ni environnement Supabase de test connecté n’était disponible. L’enregistrement d’une dépense, la mise en file réelle depuis l’interface, la synchronisation serveur, les droits par rôle dans un écran authentifié et le centre de notifications après connexion n’ont donc pas pu être vérifiés dans le navigateur. Aucun résultat n’est extrapolé à partir de cette absence d’accès. Le domaine de transfert Vite et le fichier `.env.local` de test ont été supprimés après la vérification.
+
 Commandes de référence :
 
 ```bash
