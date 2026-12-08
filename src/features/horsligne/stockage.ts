@@ -186,13 +186,19 @@ export async function modifierOperation(operation: OperationHorsLigne): Promise<
   await ecrire('operations', operation)
 }
 
+/** Efface les lectures persistées sans perdre les opérations qui attendent encore le serveur. */
+export async function viderCacheCompte(compteId: string): Promise<void> {
+  const cache = (await toutes('cache')) as EntreeCache[]
+  await Promise.all(
+    cache.filter((e) => e.compteId === compteId).map((e) => supprimer('cache', e.cle)),
+  )
+}
+
+/** Efface volontairement toutes les données locales d’un compte, y compris ses opérations. */
 export async function viderCompte(compteId: string): Promise<void> {
-  const [cache, operations] = await Promise.all([
-    toutes('cache') as Promise<EntreeCache[]>,
-    toutes('operations') as Promise<OperationHorsLigne[]>,
-  ])
+  const operations = (await toutes('operations')) as OperationHorsLigne[]
   await Promise.all([
-    ...cache.filter((e) => e.compteId === compteId).map((e) => supprimer('cache', e.cle)),
+    viderCacheCompte(compteId),
     ...operations.filter((e) => e.compteId === compteId).map((e) => supprimer('operations', e.id)),
   ])
 }

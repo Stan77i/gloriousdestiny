@@ -25,8 +25,16 @@ function useAction(onFermer: () => void) {
   function lancer(o: Parameters<typeof operation.mutate>[0], succes: string) {
     setErreur(null)
     operation.mutate(o, {
-      onSuccess: () => {
-        notifier(succes, 'succes')
+      onSuccess: (resultat) => {
+        const enAttente =
+          typeof resultat === 'object' &&
+          resultat !== null &&
+          'statut' in resultat &&
+          resultat.statut === 'en_attente'
+        notifier(
+          enAttente ? `${succes} Mise en attente jusqu'au retour du réseau.` : succes,
+          'succes',
+        )
         onFermer()
       },
       onError: (e) => {
@@ -347,6 +355,7 @@ export function ModaleReception({
               lancer(
                 {
                   type: 'reception',
+                  compteId: auth.statut === 'connecte' ? auth.session.user.id : '',
                   cle,
                   fournisseurId: fournisseurId || null,
                   referenceFournisseur: reference.trim(),

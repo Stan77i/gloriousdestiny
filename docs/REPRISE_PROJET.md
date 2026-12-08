@@ -13,6 +13,8 @@
 ## Fonctionnalités réellement disponibles
 
 - Phase 5 : IndexedDB/repli mémoire, séparation par compte, file d’opérations, synchronisation séquentielle et écran Dépenses.
+- Hors connexion finalisé pour les dépenses, réceptions fournisseur et versements : chaque service conserve une clé d’idempotence et dispose d’un exécuteur de reprise.
+- La déconnexion efface le cache de lectures sans effacer les opérations non confirmées ; un verrou par compte empêche les synchronisations concurrentes.
 - Cache TanStack Query persistant sur liste blanche, avec restauration des clés imbriquées autorisées et expiration locale de 24 heures.
 - Écran `/admin/synchronisation`, protégé par l’accès personnel, pour les opérations non confirmées.
 - Tutoriels : moteur de visite guidée, progression mémorisée, bouton d’aide, visites admin contextualisées par rôle et page, navigation précédente/suivante, fermeture et adaptation mobile.
@@ -31,7 +33,7 @@
 - Le cache local ne donne jamais de droits : `RequireStaff`, le rôle courant et les RLS restent l’autorité.
 - Les lectures persistées sont limitées aux préfixes autorisés et expirent après 24 heures.
 - Une opération hors ligne n’est `confirmee` qu’après réponse serveur.
-- Ventes et rendez-vous ne sont pas mis en file tant que l’idempotence serveur n’est pas démontrée.
+- Ventes, commandes, sorties de stock et rendez-vous ne sont pas mis en file tant que l’idempotence serveur n’est pas démontrée. Les versements fournisseurs sont couverts par `ajouter_paiement`.
 - Les notifications marketing ne doivent pas contourner le consentement et ne sont pas déclarées
   opérationnelles côté serveur sans fonction Edge, secrets VAPID, appel planifié et état moteur vérifiable.
   Le schéma distant est présent, mais aucune fonction Edge `envoyer-campagnes` n'est déployée et
@@ -39,15 +41,15 @@
 
 ## Tests
 
-`npm run -s check` est vert après le commit `a03bc96` : 61 fichiers de test, 478 tests, typecheck,
-lint, formatage, build et contrôle des secrets. Les tests ciblés marketing (8), tutoriels et
-notifications (64) sont également verts. Les avertissements jsdom (`scrollBy`, `act`) restent non
-bloquants. Relancer `npm run -s check` après toute modification.
+Le check complet est vert après les modifications locales : 63 fichiers et 482 tests, typecheck,
+lint, formatage, build et contrôle des secrets. Les tests ciblés hors connexion passent (10 tests
+dans 5 fichiers) et les tests tutoriels/notifications passent (64). Les avertissements jsdom
+(`scrollBy`, `act`) et la taille de chunk Vite restent non bloquants.
 
 ## Prochaines actions exactes
 
-1. Rejouer le check complet et vérifier le statut Git avant chaque nouveau chantier.
-2. Effectuer une vérification navigateur réelle des écrans `/admin/depenses` et `/admin/synchronisation` avec un compte de test autorisé.
+1. Rejouer le check complet et vérifier le statut Git avant le commit final.
+2. Effectuer une vérification navigateur réelle avec un compte de test autorisé si un tel compte est fourni ; ne pas déclarer ce parcours validé sans session.
 3. Pour ventes/rendez-vous, inspecter les RPC et préparer uniquement une proposition d’idempotence/migration, sans l’appliquer.
 4. Pour Push marketing, ne pas rejouer la migration locale sans comparer d'abord la version distante
    `20261208111231` et le fichier local `20261210090000`. Avant toute mise en service, obtenir une

@@ -1,3 +1,5 @@
+import { ajouterOperation } from '@/features/horsligne/stockage'
+import { enregistrerExecuteur } from '@/features/horsligne/synchronisation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import { supabase } from '@/services/supabase/client'
 
@@ -376,6 +378,35 @@ export type NouveauProduit = {
   cle: string
 }
 
+export type ReceptionEnAttente = { statut: 'en_attente'; cleIdempotence: string }
+
+type ReceptionHorsLigne = {
+  compteId: string
+  cle: string
+  fournisseurId: string | null
+  referenceFournisseur: string
+  lignes: { varianteId: string; quantite: number; coutUnitaire: number | null }[]
+}
+
+function chargeReception(r: ReceptionHorsLigne): Record<string, unknown> {
+  return {
+    cle_idempotence: r.cle,
+    fournisseur_id: r.fournisseurId,
+    reference_fournisseur: r.referenceFournisseur,
+    lignes: r.lignes.map((l) => ({
+      variante_id: l.varianteId,
+      quantite: l.quantite,
+      cout_unitaire_fcfa: l.coutUnitaire,
+    })),
+  }
+}
+
+async function executerReception(charge: Record<string, unknown>): Promise<string> {
+  const { data, error } = await supabase().rpc('receptionner', { p_reception: charge as never })
+  if (error) throw versErreurApp(error)
+  return data
+}
+
 export const operationsStock = {
   async ajuster(
     varianteId: string,
@@ -461,25 +492,26 @@ export const operationsStock = {
     if (error) throw versErreurApp(error)
   },
   async receptionner(r: {
+    compteId: string
     cle: string
     fournisseurId: string | null
     referenceFournisseur: string
     lignes: { varianteId: string; quantite: number; coutUnitaire: number | null }[]
-  }): Promise<string> {
-    const { data, error } = await supabase().rpc('receptionner', {
-      p_reception: {
-        cle_idempotence: r.cle,
-        fournisseur_id: r.fournisseurId,
-        reference_fournisseur: r.referenceFournisseur,
-        lignes: r.lignes.map((l) => ({
-          variante_id: l.varianteId,
-          quantite: l.quantite,
-          cout_unitaire_fcfa: l.coutUnitaire,
-        })),
-      },
-    })
-    if (error) throw versErreurApp(error)
-    return data
+  }): Promise<string | ReceptionEnAttente> {
+    const charge = chargeReception(r)
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await ajouterOperation({
+        id: r.cle,
+        compteId: r.compteId,
+        type: 'reception',
+        charge,
+        creeLe: new Date().toISOString(),
+        tentatives: 0,
+        statut: 'en_attente',
+      })
+      return { statut: 'en_attente', cleIdempotence: r.cle }
+    }
+    return executerReception(charge)
   },
   async perte(varianteId: string, quantite: number, motif: string, cle: string): Promise<void> {
     const { error } = await supabase().rpc('declarer_perte', {
@@ -537,3 +569,5 @@ export const operationsStock = {
     if (error) throw versErreurApp(error)
   },
 }
+
+enregistrerExecuteur('reception', executerReception)

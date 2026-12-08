@@ -62,11 +62,13 @@ function ModaleVersement({
   sens,
   etat,
   modes,
+  compteId,
   onFermer,
 }: {
   sens: SensVersement
   etat: EtatVersements
   modes: ModeVersement[]
+  compteId: string
   onFermer: () => void
 }) {
   const action = useActionVersement(etat.commandeId)
@@ -95,6 +97,7 @@ function ModaleVersement({
     action.mutate(
       {
         type: 'enregistrer',
+        compteId,
         sens,
         montant: valeur,
         mode,
@@ -102,8 +105,18 @@ function ModaleVersement({
         cle: cleDe([sens, mode, valeur, ref].join('|')),
       },
       {
-        onSuccess: () => {
-          notifier(textes.succes, 'succes')
+        onSuccess: (resultat) => {
+          const enAttente =
+            typeof resultat === 'object' &&
+            resultat !== null &&
+            'statut' in resultat &&
+            resultat.statut === 'en_attente'
+          notifier(
+            enAttente
+              ? `${textes.succes} Mise en attente jusqu'au retour du réseau.`
+              : textes.succes,
+            'succes',
+          )
           onFermer()
         },
         onError: (e) => {
@@ -344,7 +357,13 @@ function LigneVersement({
  * Versements d'une commande en ligne : dû, reçu, reste, trop-perçu et historique.
  * Les boutons proposés dépendent des droits vérifiés par la base (peut_encaisser…).
  */
-export function PanneauVersements({ commandeId }: { commandeId: string }) {
+export function PanneauVersements({
+  commandeId,
+  compteId = '',
+}: {
+  commandeId: string
+  compteId?: string
+}) {
   const etat = useVersements(commandeId)
   const modes = useModesActifs()
   const [modale, setModale] = useState<SensVersement | null>(null)
@@ -478,6 +497,7 @@ export function PanneauVersements({ commandeId }: { commandeId: string }) {
           sens={modale}
           etat={e}
           modes={modes.data}
+          compteId={compteId}
           onFermer={() => {
             setModale(null)
           }}

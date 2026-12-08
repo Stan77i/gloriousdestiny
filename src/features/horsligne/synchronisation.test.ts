@@ -69,4 +69,34 @@ describe('synchronisation hors ligne', () => {
     expect(operation?.statut).toBe('refusee')
     expect(operation?.erreur).toContain('VALIDATION')
   })
+
+  it('ne lance pas deux fois une opération lors de déclencheurs simultanés', async () => {
+    let executions = 0
+    let liberer!: () => void
+    const bloque = new Promise<void>((resolve) => {
+      liberer = resolve
+    })
+    const retirer = enregistrerExecuteur('lent', async () => {
+      executions += 1
+      await bloque
+    })
+    await ajouterOperation({
+      id: 'l-00000001',
+      compteId: 'compte-a',
+      type: 'lent',
+      charge: {},
+      creeLe: '2026-01-01T00:00:00Z',
+      tentatives: 0,
+      statut: 'en_attente',
+    })
+
+    const premier = synchroniserCompte('compte-a')
+    const second = synchroniserCompte('compte-a')
+    liberer()
+    await Promise.all([premier, second])
+    retirer()
+
+    expect(executions).toBe(1)
+    expect((await listerOperations('compte-a'))[0]?.statut).toBe('confirmee')
+  })
 })

@@ -18,10 +18,14 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 - Effacement ciblé du compte à la déconnexion via `viderCompte`; le cache local ne constitue jamais une autorité d’accès.
 - File d’opérations avec les statuts `en_attente`, `en_cours`, `confirmee`, `refusee` et `a_reessayer`.
 - Synchronisation séquentielle, arrêt/reprise sur erreur réseau, et confirmation uniquement après la réponse de l’exécuteur serveur.
+- Verrou par `compteId` : deux déclencheurs simultanés ne peuvent pas synchroniser le même compte en double.
 - Déclencheurs de synchronisation sur `online`, `focus` et intervalle de deux minutes.
 - Persistance/restauration du cache TanStack Query sur une liste blanche de données non sensibles.
 - Restauration de toutes les clés autorisées, y compris les clés admin imbriquées, avec expiration locale de 24 heures et nettoyage des entrées périmées.
 - Service Dépenses en ligne ou hors ligne, réutilisant les catégories, modes de paiement et la RPC existante `enregistrer_depense`.
+- Réceptions fournisseur en ligne ou hors ligne via `receptionner`, avec `cle_idempotence` et reprise par exécuteur enregistré.
+- Versements en ligne ou hors ligne via `ajouter_paiement`, avec `cle_idempotence` et reprise par exécuteur enregistré.
+- Déconnexion sans perte silencieuse : `viderCacheCompte` efface les lectures du compte mais conserve ses opérations non confirmées.
 - Écran `/admin/depenses`, protégé par `depenses.enregistrer`, avec montant, catégorie, date, mode et description facultative.
 - Écran `/admin/synchronisation`, protégé par l’accès personnel, permettant de visualiser les opérations non confirmées et de relancer la synchronisation.
 - Déduplication possible d’une dépense par réutilisation de sa clé d’idempotence; la clé doit être conservée par le client appelant en cas de nouvelle tentative.
@@ -30,7 +34,7 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 
 ## Ce qui reste incomplet ou non validé
 
-- Les ventes comptoir, paiements, sorties de stock et rendez-vous ne sont pas branchés à la file hors ligne. Leurs contrats d’idempotence et leurs effets métier doivent être vérifiés avant toute mise en file.
+- Les ventes comptoir, sorties de stock et rendez-vous ne sont pas branchés à la file hors ligne. Leurs contrats d’idempotence et leurs effets métier doivent être vérifiés avant toute mise en file. Les versements fournisseurs sont, eux, couverts par `ajouter_paiement`.
 - Le parcours navigateur réel de `/admin/depenses` n’a pas été déclaré terminé : les tests automatisés couvrent les fonctions et la compilation, mais une vérification manuelle avec un compte de test reste nécessaire.
 - Le service worker `public/sw.js` précache surtout la coquille et les assets. Les écrans admin et les données métier ne sont pas rendus entièrement disponibles hors ligne par le service worker; le cache IndexedDB est la brique actuellement utilisée pour les lectures autorisées.
 - La restauration du cache reste volontairement limitée aux clés blanches connues. Toute nouvelle requête admin doit être ajoutée explicitement après vérification de son caractère non sensible; il ne faut pas restaurer des droits, profils ou données privées par défaut.
@@ -47,7 +51,7 @@ Pour chaque nouveau domaine, il faudra aussi définir la politique de conflit, l
 
 ## Vérifications effectuées
 
-`npm run -s check` est vert avec 478 tests dans 61 fichiers, ainsi que le typecheck, le lint, le formatage, le build et le contrôle des secrets. Les tests ciblés marketing passent (8/8) et les tests ciblés tutoriels/notifications passent (64/64). Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs.
+Le check complet est vert : 482 tests dans 63 fichiers, typecheck, lint, formatage, build et contrôle des secrets. Les tests ciblés hors ligne passent : 10 tests dans 5 fichiers (`persistance`, `synchronisation`, dépenses, réceptions, versements). Les tests ciblés tutoriels/notifications passent (64/64). Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) et l’avertissement de taille de chunk Vite ne sont pas des échecs.
 
 Le contrôle ciblé des routes et de l’écran d’erreur passe également : 49 tests. Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs. Relancer `npm run -s check` après le dernier formatage avant tout commit final; le dernier passage complet avait encore révélé des échecs de tests de navigation causés par une entrée ajoutée dans une barre partagée, entrée retirée depuis.
 

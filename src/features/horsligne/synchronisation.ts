@@ -7,6 +7,7 @@ import {
 
 type Executer = (charge: Record<string, unknown>) => Promise<unknown>
 const executeurs = new Map<string, Executer>()
+const synchronisations = new Map<string, Promise<OperationHorsLigne[]>>()
 
 export function enregistrerExecuteur(type: string, executer: Executer): () => void {
   executeurs.set(type, executer)
@@ -20,7 +21,7 @@ function statutErreur(erreur: unknown): StatutOperation {
   return /réseau|network|fetch|offline|connexion|timeout/i.test(message) ? 'a_reessayer' : 'refusee'
 }
 
-export async function synchroniserCompte(compteId: string): Promise<OperationHorsLigne[]> {
+async function synchroniserCompteSansVerrou(compteId: string): Promise<OperationHorsLigne[]> {
   const operations = await listerOperations(compteId)
   for (const operation of operations) {
     if (!['en_attente', 'a_reessayer'].includes(operation.statut)) continue
@@ -44,6 +45,17 @@ export async function synchroniserCompte(compteId: string): Promise<OperationHor
     }
   }
   return listerOperations(compteId)
+}
+
+/** Un seul passage par compte : online, focus et intervalle peuvent se déclencher ensemble. */
+export function synchroniserCompte(compteId: string): Promise<OperationHorsLigne[]> {
+  const dejaEnCours = synchronisations.get(compteId)
+  if (dejaEnCours) return dejaEnCours
+  const passage = synchroniserCompteSansVerrou(compteId).finally(() => {
+    if (synchronisations.get(compteId) === passage) synchronisations.delete(compteId)
+  })
+  synchronisations.set(compteId, passage)
+  return passage
 }
 
 export function installerDeclencheurs(compteId: string): () => void {

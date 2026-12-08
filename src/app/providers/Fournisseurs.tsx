@@ -5,7 +5,7 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { useAuth } from '@/features/auth/useAuth'
 import { installerPersistanceCache, restaurerCache } from '@/features/horsligne/persistance'
 import { installerDeclencheurs } from '@/features/horsligne/synchronisation'
-import { viderCompte } from '@/features/horsligne/stockage'
+import { viderCacheCompte } from '@/features/horsligne/stockage'
 import { PanierProvider } from '@/features/panier/PanierProvider'
 import { creerClientRequetes } from './clientRequetes'
 import { suivreEnregistrements } from './suiviEnregistrements'
@@ -31,7 +31,7 @@ function GestionHorsLigne({ client }: { client: ReturnType<typeof creerClientReq
   const precedent = useRef<string | null>(null)
   useEffect(() => {
     if (auth.statut !== 'connecte') {
-      if (precedent.current) void viderCompte(precedent.current)
+      if (precedent.current) void viderCacheCompte(precedent.current)
       precedent.current = null
       client.clear()
       return

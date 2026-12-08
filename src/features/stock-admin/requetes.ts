@@ -120,6 +120,7 @@ type Operation =
     }
   | {
       type: 'reception'
+      compteId: string
       cle: string
       fournisseurId: string | null
       referenceFournisseur: string
