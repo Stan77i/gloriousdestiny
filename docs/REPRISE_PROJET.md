@@ -4,8 +4,11 @@
 
 - Branche de travail : `reprise-phase-5-operations`.
 - `main` reste inchangée à `2db49f1` (`fix: update catalogue prices 2026-12`).
-- Dernier commit local de cette reprise : `05e20d5` (`feat: avancer le mode hors ligne et les dépenses`).
-- Aucun push, déploiement, migration SQL ou changement Supabase distant.
+- Dernier commit local de cette reprise : `a03bc96` (`docs: consigner la verification navigateur admin`).
+- Cette session n'a exécuté aucune écriture Supabase, aucun déploiement et aucun push. En lecture seule,
+  le projet `jsaggenlgszbosgjymmz` indique toutefois que la migration distante `20261208111231`
+  (`marketing_campagnes`) est déjà appliquée ; le schéma présent correspond au marketing local,
+  dont le fichier conservé est versionné `20261210090000`.
 
 ## Fonctionnalités réellement disponibles
 
@@ -29,16 +32,25 @@
 - Les lectures persistées sont limitées aux préfixes autorisés et expirent après 24 heures.
 - Une opération hors ligne n’est `confirmee` qu’après réponse serveur.
 - Ventes et rendez-vous ne sont pas mis en file tant que l’idempotence serveur n’est pas démontrée.
-- Les notifications marketing ne doivent pas contourner le consentement et ne sont pas déclarées opérationnelles côté serveur sans migration, secrets VAPID et déploiement.
+- Les notifications marketing ne doivent pas contourner le consentement et ne sont pas déclarées
+  opérationnelles côté serveur sans fonction Edge, secrets VAPID, appel planifié et état moteur vérifiable.
+  Le schéma distant est présent, mais aucune fonction Edge `envoyer-campagnes` n'est déployée et
+  `marketing_moteur` ne contient aucune ligne.
 
 ## Tests
 
-`npm run -s check` était vert après le commit `05e20d5` : tests, typecheck, lint, formatage, build et contrôle des secrets. Les nouveaux tests de persistance couvrent la restauration admin imbriquée et l’expiration. Relancer `npm run -s check` après toute modification.
+`npm run -s check` est vert après le commit `a03bc96` : 61 fichiers de test, 478 tests, typecheck,
+lint, formatage, build et contrôle des secrets. Les tests ciblés marketing (8), tutoriels et
+notifications (64) sont également verts. Les avertissements jsdom (`scrollBy`, `act`) restent non
+bloquants. Relancer `npm run -s check` après toute modification.
 
 ## Prochaines actions exactes
 
 1. Rejouer le check complet et vérifier le statut Git avant chaque nouveau chantier.
 2. Effectuer une vérification navigateur réelle des écrans `/admin/depenses` et `/admin/synchronisation` avec un compte de test autorisé.
 3. Pour ventes/rendez-vous, inspecter les RPC et préparer uniquement une proposition d’idempotence/migration, sans l’appliquer.
-4. Pour Push marketing, configurer les secrets et appliquer la migration uniquement après autorisation explicite ; sinon laisser l’infrastructure documentée comme non activée.
+4. Pour Push marketing, ne pas rejouer la migration locale sans comparer d'abord la version distante
+   `20261208111231` et le fichier local `20261210090000`. Avant toute mise en service, obtenir une
+   autorisation explicite pour les secrets, le déploiement Edge et la planification ; vérifier ensuite
+   un passage réel via `marketing_moteur`.
 5. Créer un commit local séparé par chantier et ne jamais pousser automatiquement.

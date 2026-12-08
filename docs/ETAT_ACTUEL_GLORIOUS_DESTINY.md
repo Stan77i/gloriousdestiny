@@ -7,7 +7,7 @@
 
 ## Règles de reprise
 
-`main` n’a pas été modifiée. Aucun push, déploiement, migration SQL ou changement de données Supabase n’a été effectué pendant cette reprise. Le travail est local et doit rester sur `reprise-phase-5-operations` jusqu’à revue explicite. Ne pas réinitialiser, forcer un push, supprimer une branche ou remplacer les travaux des autres chantiers.
+`main` n’a pas été modifiée. Cette reprise n’a exécuté aucun push, déploiement, SQL ou changement de données Supabase. Une lecture seule du projet `jsaggenlgszbosgjymmz` montre toutefois que la migration distante `20261208111231` (`marketing_campagnes`) est déjà appliquée ; le fichier local conservé porte le nom `20261210090000_marketing_campagnes.sql`. Le travail reste local sur `reprise-phase-5-operations` jusqu’à revue explicite. Ne pas réinitialiser, forcer un push, supprimer une branche ou remplacer les travaux des autres chantiers.
 
 Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b09`, avec le commit `543335b` comme parent historique. La référence `phase-5-5-operations` / `dc12559` n’existe pas dans le dépôt vérifié. Le véritable point de départ de cette reprise est donc `2db49f1`.
 
@@ -26,6 +26,7 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 - Écran `/admin/synchronisation`, protégé par l’accès personnel, permettant de visualiser les opérations non confirmées et de relancer la synchronisation.
 - Déduplication possible d’une dépense par réutilisation de sa clé d’idempotence; la clé doit être conservée par le client appelant en cas de nouvelle tentative.
 - Les tutoriels contextuels et les notifications équipe/cliente existaient déjà dans l’historique repris; ils ont été inspectés et ne sont pas recréés. Leur état détaillé est résumé dans `docs/REPRISE_PROJET.md` et les rapports de chantier.
+- Le schéma marketing est effectivement présent dans Supabase avec RLS activé, les contraintes de consentement et les RPC de ciblage/réservation attendues. Il n’y a cependant aucune fonction Edge déployée, aucune planification visible dans le dépôt activée et aucune ligne dans `marketing_moteur`; le Push marketing n’est donc pas opérationnel côté serveur.
 
 ## Ce qui reste incomplet ou non validé
 
@@ -34,7 +35,7 @@ Le lot 2.4 est déjà présent dans l’historique de `main` via le merge `6435b
 - Le service worker `public/sw.js` précache surtout la coquille et les assets. Les écrans admin et les données métier ne sont pas rendus entièrement disponibles hors ligne par le service worker; le cache IndexedDB est la brique actuellement utilisée pour les lectures autorisées.
 - La restauration du cache reste volontairement limitée aux clés blanches connues. Toute nouvelle requête admin doit être ajoutée explicitement après vérification de son caractère non sensible; il ne faut pas restaurer des droits, profils ou données privées par défaut.
 - La durée de cache est actuellement uniforme à 24 heures; une durée métier différente par type de donnée pourra être étudiée si nécessaire. La file d’opérations, elle, doit rester conservée jusqu’à confirmation ou décision explicite de rejet.
-- Les tests SQL locaux peuvent être lancés si l’outillage et une base locale sont disponibles; aucune exécution distante n’est autorisée dans cette reprise.
+- Les tests SQL locaux peuvent être lancés si l’outillage et une base locale sont disponibles; les vérifications Supabase de cette reprise sont restées strictement en lecture seule.
 
 ## Adaptations nécessaires avant ventes et rendez-vous hors ligne
 
@@ -46,7 +47,7 @@ Pour chaque nouveau domaine, il faudra aussi définir la politique de conflit, l
 
 ## Vérifications effectuées
 
-Avant les changements de cette reprise, `npm run -s check` était vert avec 472 tests et 58 fichiers. Après ajout des tests ciblés et de l’écran de synchronisation, les tests ciblés du moteur passent : séparation des comptes, ordre séquentiel et refus métier. Les tests dédiés du service Dépenses couvrent la mise en file hors ligne et la déduplication par clé.
+`npm run -s check` est vert avec 478 tests dans 61 fichiers, ainsi que le typecheck, le lint, le formatage, le build et le contrôle des secrets. Les tests ciblés marketing passent (8/8) et les tests ciblés tutoriels/notifications passent (64/64). Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs.
 
 Le contrôle ciblé des routes et de l’écran d’erreur passe également : 49 tests. Les avertissements jsdom connus (`scrollTo`, `scrollBy`, canvas, `act`, `HydrateFallback`) ne sont pas des échecs. Relancer `npm run -s check` après le dernier formatage avant tout commit final; le dernier passage complet avait encore révélé des échecs de tests de navigation causés par une entrée ajoutée dans une barre partagée, entrée retirée depuis.
 
