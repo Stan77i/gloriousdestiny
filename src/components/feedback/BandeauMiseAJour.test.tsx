@@ -1,19 +1,29 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { NotificationsProvider } from '@/components/feedback/notifications/NotificationsProvider'
 import { BandeauMiseAJour } from './BandeauMiseAJour'
 
 const PRETE = { prete: true, masquee: false }
 
+function rendre(ui: ReactNode) {
+  return render(<NotificationsProvider>{ui}</NotificationsProvider>)
+}
+
 describe('bandeau « Nouvelle version prête » (lot 2.2)', () => {
   it('rien tant qu’aucune version n’est prête, ni après « Plus tard »', () => {
-    const { rerender } = render(<BandeauMiseAJour etat={{ prete: false, masquee: false }} />)
+    const { rerender } = rendre(<BandeauMiseAJour etat={{ prete: false, masquee: false }} />)
     expect(screen.queryByRole('status')).toBeNull()
-    rerender(<BandeauMiseAJour etat={{ prete: true, masquee: true }} />)
+    rerender(
+      <NotificationsProvider>
+        <BandeauMiseAJour etat={{ prete: true, masquee: true }} />
+      </NotificationsProvider>,
+    )
     expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('sans opération : « Mettre à jour » s’applique au premier toucher', () => {
     const appliquer = vi.fn()
-    render(<BandeauMiseAJour etat={PRETE} operation={false} surAppliquer={appliquer} />)
+    rendre(<BandeauMiseAJour etat={PRETE} operation={false} surAppliquer={appliquer} />)
     expect(screen.getByText('Nouvelle version prête')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mettre à jour' }))
     expect(appliquer).toHaveBeenCalledTimes(1)
@@ -21,7 +31,7 @@ describe('bandeau « Nouvelle version prête » (lot 2.2)', () => {
 
   it('saisie en cours : prévient d’abord, n’applique qu’au second toucher', () => {
     const appliquer = vi.fn()
-    render(<BandeauMiseAJour etat={PRETE} operation surAppliquer={appliquer} />)
+    rendre(<BandeauMiseAJour etat={PRETE} operation surAppliquer={appliquer} />)
     expect(screen.getByText(/s’installera après votre saisie en cours/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mettre à jour' }))
     expect(appliquer).not.toHaveBeenCalled()
@@ -32,13 +42,13 @@ describe('bandeau « Nouvelle version prête » (lot 2.2)', () => {
 
   it('« Plus tard » reporte la mise à jour', () => {
     const reporter = vi.fn()
-    render(<BandeauMiseAJour etat={PRETE} operation={false} surReporter={reporter} />)
+    rendre(<BandeauMiseAJour etat={PRETE} operation={false} surReporter={reporter} />)
     fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }))
     expect(reporter).toHaveBeenCalledTimes(1)
   })
 
   it('le bandeau lui-même n’est jamais compté comme une saisie', () => {
-    render(<BandeauMiseAJour etat={PRETE} operation={false} />)
-    expect(screen.getByRole('status')).toHaveAttribute('data-sans-operation')
+    rendre(<BandeauMiseAJour etat={PRETE} operation={false} />)
+    expect(screen.getAllByRole('status')[0]).toHaveAttribute('data-sans-operation')
   })
 })

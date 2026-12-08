@@ -1,4 +1,4 @@
-import type { CategorieMarketing } from '@/domain/marketing'
+import { CATEGORIES_MARKETING, type CategorieMarketing } from '@/domain/marketing'
 import { estInstallee, estIphone } from '@/features/app/installation'
 import { versErreurApp } from '@/lib/errors/versErreurApp'
 import * as service from '@/services/push.service'
@@ -87,6 +87,8 @@ export const environnementNavigateur: Environnement = {
 const cleMemoire = (cible: Cible, userId?: string) =>
   cible === 'public' ? 'gd-push:public' : `gd-push:equipe:${userId ?? ''}`
 export const CLE_NON_MERCI = 'gd-push:non-merci'
+
+let synchronisationSilencieuse: Promise<boolean> | null = null
 
 function lireMemoire(env: Environnement, cle: string): Memoire | null {
   try {
@@ -257,8 +259,50 @@ export async function activer(
       cible === 'public' ? { endpoint: a.endpoint, sujets } : { endpoint: a.endpoint },
     ),
   )
-  env.ecrire(CLE_NON_MERCI, null)
+  if (cible === 'public') env.ecrire(CLE_NON_MERCI, null)
   return { etat: 'actif', cle, sujets: cible === 'public' ? sujets : [] }
+}
+
+/**
+ * Active le Push public sans afficher de nouvelle demande de permission.
+ * Une permission déjà accordée est le seul cas où le navigateur autorise une activation
+ * automatique. Le choix explicite « Désactiver » est respecté jusqu'à une réactivation manuelle.
+ */
+export function activerSiAutorise(env: Environnement = environnementNavigateur): Promise<boolean> {
+  synchronisationSilencieuse ??= (async () => {
+    if (env.iphoneNonInstalle() || !env.supporte() || env.permission() !== 'granted') return false
+    if (env.lire(CLE_NON_MERCI) === '1') return false
+    let cle: string | null
+    try {
+      cle = await env.service.clePushPublique()
+    } catch (e) {
+      if (estNonInstalle(e)) return false
+      return false
+    }
+    if (!cle) return false
+    const reg = await env.enregistrement()
+    if (!reg) return false
+    const memoire = lireMemoire(env, cleMemoire('public'))
+    const sujets = memoire?.sujets?.length ? memoire.sujets : [...CATEGORIES_MARKETING]
+    let abonnement = await reg.pushManager.getSubscription()
+    const cleServeur = octetsCle(cle)
+    const memeCle =
+      abonnement?.options.applicationServerKey &&
+      new Uint8Array(abonnement.options.applicationServerKey).join() === cleServeur.join()
+    if (abonnement && !memeCle) {
+      await abonnement.unsubscribe()
+      abonnement = null
+    }
+    abonnement ??= await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: cleServeur,
+    })
+    const a = versAbonnement(abonnement)
+    await enregistrerSurServeur(env, 'public', a, sujets)
+    env.ecrire(cleMemoire('public'), JSON.stringify({ endpoint: a.endpoint, sujets }))
+    return true
+  })().catch(() => false)
+  return synchronisationSilencieuse
 }
 
 /** Changer de catégories sans redemander l'autorisation (visiteuse déjà abonnée). */
@@ -292,6 +336,7 @@ export async function desactiver(
   const endpoint = abonnement?.endpoint ?? memoire?.endpoint
   if (endpoint) await retirerSurServeur(env, cible, endpoint)
   env.ecrire(cleMemoire(cible, userId), null)
+  if (cible === 'public') env.ecrire(CLE_NON_MERCI, '1')
   const autre =
     cible === 'public'
       ? env.cles().some((k) => k.startsWith('gd-push:equipe:'))

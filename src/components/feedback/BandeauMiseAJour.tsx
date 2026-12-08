@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Bouton } from '@/components/ui/Bouton'
+import { useNotifications } from '@/components/feedback/notifications/useNotifications'
 import { useOperationEnCours } from '@/features/app/operations'
 import { appliquerMiseAJour, reporterMiseAJour, useMiseAJour } from '@/features/app/installation'
 import { jouer, vibrer } from '@/features/sons/sons'
@@ -26,6 +27,7 @@ export function BandeauMiseAJour({
 }) {
   const reel = useMiseAJour()
   const operationReelle = useOperationEnCours()
+  const { notifier } = useNotifications()
   const [confirmation, setConfirmation] = useState(false)
   const { prete, masquee } = etat ?? reel
   const enCours = operation ?? operationReelle
@@ -35,10 +37,14 @@ export function BandeauMiseAJour({
     if (prete && !masquee && !signalDejaJoue.current) {
       signalDejaJoue.current = true
       jouer('mise-a-jour')
-      vibrer([18, 60, 24])
+      vibrer([24, 70, 34, 70, 48])
+      notifier(
+        'Une nouvelle version de l’application est prête. Touchez « Mettre à jour » pour l’installer.',
+        'info',
+      )
     }
     if (!prete || masquee) signalDejaJoue.current = false
-  }, [masquee, prete])
+  }, [masquee, notifier, prete])
 
   if (!prete || masquee) return null
 

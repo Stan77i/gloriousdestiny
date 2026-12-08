@@ -3,6 +3,7 @@ import { MODULE_NON_INSTALLE } from '@/services/marketing.service'
 import type * as Service from '@/services/push.service'
 import {
   activer,
+  activerSiAutorise,
   desactiver,
   lireEtat,
   modifierSujets,
@@ -130,6 +131,18 @@ describe('lireEtat', () => {
 })
 
 describe('activer, modifier, désactiver', () => {
+  it('active silencieusement avec une permission déjà accordée, sans redemander', async () => {
+    const { e, service, pushManager, stock } = env()
+    await expect(activerSiAutorise(e)).resolves.toBe(true)
+    expect(e.demanderPermission).not.toHaveBeenCalled()
+    expect(pushManager.subscribe).toHaveBeenCalled()
+    expect(service.abonnerPushPublic).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.arrayContaining(['actualites', 'conseils', 'nouveautes', 'offres']),
+    )
+    expect(stock.has('gd-push:public')).toBe(true)
+  })
+
   it('demande l’autorisation en premier, puis abonne avec la clé du serveur et les catégories', async () => {
     const { e, service, pushManager } = env({ permission: () => 'default' })
     const r = await activer('public', CLE, ['nouveautes', 'conseils'], undefined, e)
