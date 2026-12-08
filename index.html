@@ -32,8 +32,8 @@
       } catch (e) {}
     </script>
     <title>Glorious Destiny</title>
-    <!-- Message de secours : navigateur trop ancien ou connexion trop lente. Styles simples,
-         hors couches CSS, pour s'afficher partout. Jamais de page vide. -->
+    <!-- Message de secours uniquement pour un navigateur réellement incompatible. Une connexion
+         lente ne doit jamais remplacer l'application par un écran d'erreur. -->
     <style>
       #gd-secours {
         display: none;
@@ -133,42 +133,23 @@
         } catch (e) {
           ancien = true
         }
-        function afficher(lent) {
+        function afficher() {
           var s = document.getElementById('gd-secours')
           if (!s) return
-          if (lent) {
-            document.getElementById('gd-secours-titre').textContent =
-              'Le site met du temps à s’ouvrir'
-            document.getElementById('gd-secours-texte').textContent =
-              'La connexion semble lente ou interrompue. Réessayez dans un instant, ou écrivez-nous directement sur WhatsApp.'
-          }
           s.className = 'visible'
           document.getElementById('root').style.display = 'none'
         }
         window.gdDemarre = function () {
           if (ancien) return
-          clearTimeout(minuterie)
           document.getElementById('gd-secours').className = ''
           document.getElementById('root').style.display = ''
         }
         if (ancien) {
-          afficher(false)
+          afficher()
           return
         }
-        // Erreur de chargement ou de lecture du code avant le démarrage du site.
-        window.addEventListener(
-          'error',
-          function (e) {
-            if (window.gdPret) return
-            var t = e.target
-            if (t && t.tagName === 'SCRIPT') afficher(true)
-            else if (e.error instanceof SyntaxError) afficher(false)
-          },
-          true,
-        )
-        var minuterie = setTimeout(function () {
-          if (!window.gdPret) afficher(true)
-        }, 25000)
+        // Le chargement peut être lent ou reprendre après une coupure réseau.
+        // Aucun délai ne doit masquer le point de montage React pendant cette attente.
       })()
     </script>
     <script type="module" src="/src/main.tsx"></script>
