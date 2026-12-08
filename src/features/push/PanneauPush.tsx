@@ -2,77 +2,21 @@ import { useEffect, useState } from 'react'
 import { BellOff, BellRing } from 'lucide-react'
 import { Alerte } from '@/components/ui/Alerte'
 import { Bouton } from '@/components/ui/Bouton'
-import { CaseACocher } from '@/components/ui/Champs'
-import {
-  AIDE_CATEGORIE,
-  CATEGORIES_MARKETING,
-  LIBELLE_CATEGORIE,
-  type CategorieMarketing,
-} from '@/domain/marketing'
+import { CATEGORIES_MARKETING, type CategorieMarketing } from '@/domain/marketing'
 import { useAuth } from '@/features/auth/useAuth'
 import { messageErreurMarketing } from '@/services/marketing.service'
 import { EVENEMENT_PUSH } from './ecoute'
-import {
-  activer,
-  CLE_NON_MERCI,
-  desactiver,
-  environnementNavigateur,
-  lireEtat,
-  modifierSujets,
-  type Cible,
-  type EtatPush,
-} from './push'
-
-const egaux = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((x) => b.includes(x))
-
-function Categories({
-  choix,
-  onChoix,
-  desactive,
-}: {
-  choix: CategorieMarketing[]
-  onChoix: (c: CategorieMarketing[]) => void
-  desactive: boolean
-}) {
-  return (
-    <fieldset className="flex flex-col">
-      <legend className="mb-1 text-[13px] font-semibold text-encre-2">Je veux recevoir</legend>
-      {CATEGORIES_MARKETING.map((c) => (
-        <CaseACocher
-          key={c}
-          disabled={desactive}
-          checked={choix.includes(c)}
-          onChange={(e) => {
-            onChoix(e.target.checked ? [...choix, c] : choix.filter((x) => x !== c))
-          }}
-          libelle={
-            <span className="flex flex-col py-1">
-              <span className="font-semibold text-encre">{LIBELLE_CATEGORIE[c]}</span>
-              <span className="text-[13px] leading-snug text-encre-3">{AIDE_CATEGORIE[c]}</span>
-            </span>
-          }
-        />
-      ))}
-    </fieldset>
-  )
-}
+import { activer, desactiver, lireEtat, type Cible, type EtatPush } from './push'
 
 /**
- * Notifications sur cet appareil : expliquer, puis demander l'autorisation au seul toucher de
- * « Activer » ; choisir ses catégories ; se désabonner au même endroit. Un refus du navigateur
- * est respecté (on dit seulement où changer d'avis).
+ * Notifications sur cet appareil : l'activation marketing est globale et les sujets sont activés
+ * par défaut. Un refus du navigateur est respecté et la désactivation reste disponible ensuite.
  */
 export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }) {
   const [etat, setEtat] = useState<EtatPush | null>(null)
-  const [choix, setChoix] = useState<CategorieMarketing[]>(() =>
-    cible === 'public' ? [...CATEGORIES_MARKETING] : [],
-  )
+  const choix: CategorieMarketing[] = cible === 'public' ? [...CATEGORIES_MARKETING] : []
   const [erreur, setErreur] = useState<string | null>(null)
   const [enCours, setEnCours] = useState(false)
-  const [nonMerci, setNonMerci] = useState(
-    () => cible === 'public' && environnementNavigateur.lire(CLE_NON_MERCI) === 'oui',
-  )
 
   useEffect(() => {
     let vivant = true
@@ -81,7 +25,6 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
         .then((e) => {
           if (!vivant) return
           setEtat(e)
-          if (e.etat === 'actif') setChoix(e.sujets)
         })
         .catch((e: unknown) => {
           if (!vivant) return
@@ -103,7 +46,6 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
     action()
       .then((e) => {
         setEtat(e)
-        if (e.etat === 'actif') setChoix(e.sujets)
       })
       .catch((e: unknown) => {
         setErreur(messageErreurMarketing(e))
@@ -116,7 +58,7 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
   const titre = cible === 'public' ? 'Notifications sur ce téléphone' : 'Alertes sur cet appareil'
   const intro =
     cible === 'public'
-      ? 'Recevez nos annonces même quand Glorious Destiny est fermé. Vous choisissez les sujets, vous pouvez arrêter à tout moment, ici même. Jamais la nuit, jamais plus d’un message par jour.'
+      ? 'Recevez les messages de Glorious Destiny même quand l’application est fermée. Toutes les actualités, nouveautés, offres et conseils sont inclus. Vous pouvez arrêter à tout moment, ici même.'
       : 'Recevez les alertes de l’équipe et les messages de la direction même quand l’application est fermée.'
 
   let corps
@@ -166,20 +108,7 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
           <BellRing aria-hidden="true" />
           Activées sur cet appareil
         </p>
-        {cible === 'public' && <Categories choix={choix} onChoix={setChoix} desactive={enCours} />}
         <div className="flex flex-wrap gap-2">
-          {cible === 'public' && !egaux(choix, etat.sujets) && (
-            <Bouton
-              taille="petit"
-              disabled={choix.length === 0}
-              enCours={enCours}
-              onClick={() => {
-                geste(() => modifierSujets(cle, choix))
-              }}
-            >
-              Enregistrer mes choix
-            </Bouton>
-          )}
           <Bouton
             taille="petit"
             variante="secondaire"
@@ -194,22 +123,6 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
         </div>
       </div>
     )
-  } else if (nonMerci) {
-    corps = (
-      <div className="flex flex-wrap items-center gap-2 text-[13px] text-encre-3">
-        <span>Vous ne recevez pas de notifications.</span>
-        <Bouton
-          taille="petit"
-          variante="fantome"
-          onClick={() => {
-            environnementNavigateur.ecrire(CLE_NON_MERCI, null)
-            setNonMerci(false)
-          }}
-        >
-          Changer d’avis
-        </Bouton>
-      </div>
-    )
   } else {
     const cle = etat.cle
     corps = (
@@ -220,13 +133,11 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
           </Alerte>
         )}
         <p className="text-[14px] leading-relaxed text-encre-2">{intro}</p>
-        {cible === 'public' && <Categories choix={choix} onChoix={setChoix} desactive={enCours} />}
         <div className="flex flex-wrap gap-2">
           <Bouton
             taille="petit"
             variante="or"
             icone={<BellRing />}
-            disabled={cible === 'public' && choix.length === 0}
             enCours={enCours}
             onClick={() => {
               geste(() => activer(cible, cle, choix, userId))
@@ -234,24 +145,11 @@ export function PanneauPush({ cible, userId }: { cible: Cible; userId?: string }
           >
             Activer les notifications
           </Bouton>
-          {cible === 'public' && (
-            <Bouton
-              taille="petit"
-              variante="fantome"
-              disabled={enCours}
-              onClick={() => {
-                environnementNavigateur.ecrire(CLE_NON_MERCI, 'oui')
-                setNonMerci(true)
-              }}
-            >
-              Non merci
-            </Bouton>
-          )}
         </div>
         <p className="text-[12px] leading-relaxed text-encre-3">
           Votre téléphone vous demandera ensuite votre accord. Aucune donnée personnelle n’est
           enregistrée : seulement l’adresse technique de cet appareil
-          {cible === 'public' ? ' et vos choix.' : ', liée à votre compte.'}
+          {cible === 'public' ? ' et vos préférences marketing.' : ', liée à votre compte.'}
         </p>
       </div>
     )
