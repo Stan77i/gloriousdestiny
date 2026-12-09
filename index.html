@@ -102,11 +102,11 @@
     <div id="gd-secours" role="alert">
       <div class="gd-boite">
         <div class="gd-marque">Glorious Destiny</div>
-        <h1 id="gd-secours-titre">Le site ne s’ouvre pas sur ce navigateur</h1>
+        <h1 id="gd-secours-titre">L’application n’a pas pu s’ouvrir</h1>
         <p id="gd-secours-texte">
-          Votre téléphone ou votre navigateur est trop ancien pour afficher la boutique. Mettez à
-          jour votre téléphone ou ouvrez le lien dans Chrome ou Safari. Vous pouvez aussi nous
-          écrire directement sur WhatsApp.
+          Une erreur temporaire a empêché le chargement. Appuyez sur « Réessayer » pour relancer
+          l’application. Si le problème continue, ouvrez le lien dans Safari ou écrivez-nous sur
+          WhatsApp.
         </p>
         <a
           href="https://wa.me/237674350735?text=Bonjour%20Glorious%20Destiny%2C%20je%20n%E2%80%99arrive%20pas%20%C3%A0%20ouvrir%20le%20site."
@@ -148,8 +148,21 @@
           afficher()
           return
         }
-        // Le chargement peut être lent ou reprendre après une coupure réseau.
-        // Aucun délai ne doit masquer le point de montage React pendant cette attente.
+        // Une connexion lente doit laisser React se charger. Ce secours ne s'affiche que si le
+        // navigateur signale réellement l'échec du module initial ou une erreur de syntaxe.
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (window.gdPret) return
+            var t = e.target
+            if (t && t.tagName === 'SCRIPT') afficher()
+            else if (e.error instanceof SyntaxError) afficher()
+          },
+          true,
+        )
+        window.addEventListener('unhandledrejection', function () {
+          if (!window.gdPret) afficher()
+        })
       })()
     </script>
     <script type="module" src="/src/main.tsx"></script>
