@@ -12,6 +12,8 @@ export function useJournal(filtres: FiltresJournal) {
     queryKey: ['admin', 'journal-centralise', filtres],
     queryFn: () => lireJournal(filtres),
     staleTime: 0,
+    refetchInterval: (query) => (query.state.data ? 30_000 : false),
+    refetchIntervalInBackground: false,
   })
 }
 

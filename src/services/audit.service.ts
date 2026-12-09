@@ -20,10 +20,10 @@ export const MODULES_JOURNAL = [
 ] as const
 export type ModuleJournal = (typeof MODULES_JOURNAL)[number]
 export type VueJournal = 'nouvelles' | 'consultees' | 'complet'
-export type SourceJournal = 'audit' | 'stock'
+export type SourceJournal = 'audit' | 'stock' | 'agenda'
 
 const schemaEvenement = z.object({
-  source: z.enum(['audit', 'stock']),
+  source: z.enum(['audit', 'stock', 'agenda']),
   evenement_id: z.string(),
   action: z.string(),
   module: z.string(),
@@ -69,7 +69,19 @@ export const FILTRES_JOURNAL_VIDES: FiltresJournal = {
   page: 1,
 }
 
+function dateIsoValide(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
 export async function lireJournal(f: FiltresJournal): Promise<ReponseJournal> {
+  if ((f.du && !dateIsoValide(f.du)) || (f.au && !dateIsoValide(f.au))) {
+    throw new Error('VALIDATION: date invalide')
+  }
+  if (f.du && f.au && f.du > f.au) throw new Error('VALIDATION: période invalide')
+  if (f.recherche.length > 200) throw new Error('VALIDATION: recherche trop longue')
+
   const { data, error } = await supabase().rpc('journal_centralise', {
     p_vue: f.vue,
     p_module: f.module || null,
@@ -111,7 +123,17 @@ export function ecouterJournal(onChangement: () => void): () => void {
       { event: '*', schema: 'public', table: 'audit_logs_lues' },
       onChangement,
     )
-    .subscribe()
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'rendez_vous_historique' },
+      onChangement,
+    )
+    .subscribe((status) => {
+      const etat = status as string
+      if (etat === 'SUBSCRIBED' || etat === 'CHANNEL_ERROR' || etat === 'TIMED_OUT') {
+        onChangement()
+      }
+    })
   return () => {
     void client.removeChannel(canal)
   }

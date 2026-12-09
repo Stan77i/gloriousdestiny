@@ -134,6 +134,7 @@ export function PageAdminJournal() {
   const requete = useJournal(filtres)
   const resultats = requete.data
   const pages = resultats ? Math.max(1, Math.ceil(resultats.total / resultats.limite)) : 1
+  const pageCourante = resultats?.page ?? filtres.page
 
   function modifier(changement: Partial<FiltresJournal>) {
     setFiltres((actuels) => ({ ...actuels, ...changement, page: 1 }))
@@ -277,22 +278,22 @@ export function PageAdminJournal() {
             <Bouton
               variante="secondaire"
               icone={<ChevronLeft />}
-              disabled={filtres.page <= 1}
+              disabled={pageCourante <= 1}
               onClick={() => {
-                setFiltres((f) => ({ ...f, page: Math.max(1, f.page - 1) }))
+                setFiltres((f) => ({ ...f, page: Math.max(1, pageCourante - 1) }))
               }}
             >
               Précédent
             </Bouton>
             <span className="text-sm text-encre-3">
-              {filtres.page} / {pages}
+              {pageCourante} / {pages}
             </span>
             <Bouton
               variante="secondaire"
               icone={<ChevronRight />}
-              disabled={filtres.page >= pages}
+              disabled={resultats.page >= pages}
               onClick={() => {
-                setFiltres((f) => ({ ...f, page: Math.min(pages, f.page + 1) }))
+                setFiltres((f) => ({ ...f, page: Math.min(pages, pageCourante + 1) }))
               }}
             >
               Suivant
