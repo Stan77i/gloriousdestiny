@@ -146,10 +146,15 @@ export function jouer(nom: NomSon) {
   }
 }
 
-export function vibrer(motif: number | number[]) {
-  if (!reglages.vibrations) return
-  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    navigator.vibrate(motif)
+export function vibrer(motif: number | number[]): boolean {
+  if (!reglages.vibrations) return false
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false
+  try {
+    // Certains moteurs mobiles ignorent un motif qui commence directement par une durée.
+    const pattern = typeof motif === 'number' ? [0, motif] : motif[0] === 0 ? motif : [0, ...motif]
+    return navigator.vibrate(pattern)
+  } catch {
+    return false
   }
 }
 

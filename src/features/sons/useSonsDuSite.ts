@@ -41,9 +41,17 @@ export function useSonsDuSite() {
       vibrer([12, 40, 18])
     }
     document.addEventListener('pointerdown', toucher, { capture: true, passive: true })
+    const tactile =
+      'PointerEvent' in window
+        ? null
+        : (e: TouchEvent) => {
+            toucher(e as unknown as PointerEvent)
+          }
+    if (tactile) document.addEventListener('touchstart', tactile, { capture: true, passive: true })
     window.addEventListener('panier:ajout', ajout)
     return () => {
       document.removeEventListener('pointerdown', toucher, { capture: true })
+      if (tactile) document.removeEventListener('touchstart', tactile, { capture: true })
       window.removeEventListener('panier:ajout', ajout)
     }
   }, [])

@@ -1298,8 +1298,8 @@ html[data-app] body::before {
   inset: 0 0 auto;
   height: var(--zone-haut);
   z-index: 60;
-  background: color-mix(in srgb, var(--gd-fond) 88%, transparent);
-  backdrop-filter: blur(12px);
+  /* La page doit rester visible sous la barre d'état, notamment sur l'accueil plein cadre. */
+  background: transparent;
   pointer-events: none;
 }
 
