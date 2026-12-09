@@ -35,11 +35,20 @@
     <!-- Message de secours uniquement pour un navigateur réellement incompatible. Une connexion
          lente ne doit jamais remplacer l'application par un écran d'erreur. -->
     <style>
+      html,
+      body {
+        min-height: 100%;
+        margin: 0;
+        background: #0f0f0e;
+      }
       #gd-secours {
         display: none;
-        min-height: 100vh;
+        min-height: 100dvh;
         box-sizing: border-box;
-        padding: 48px 16px;
+        padding: calc(48px + env(safe-area-inset-top, 0px))
+          calc(16px + env(safe-area-inset-right, 0px))
+          calc(48px + env(safe-area-inset-bottom, 0px))
+          calc(16px + env(safe-area-inset-left, 0px));
         background: #0f0f0e;
         color: #f4f1ea;
         font-family: Georgia, 'Times New Roman', serif;
@@ -128,8 +137,9 @@
       ;(function () {
         var ancien = false
         try {
-          ancien =
-            !('noModule' in document.createElement('script')) || !('CSSLayerBlockRule' in window)
+          // CSSLayerBlockRule n'est pas exposé de façon fiable par Safari iOS, alors que les
+          // modules JavaScript y fonctionnent. Ne pas utiliser cette API CSS comme garde d'entrée.
+          ancien = !('noModule' in document.createElement('script'))
         } catch (e) {
           ancien = true
         }
