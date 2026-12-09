@@ -13,9 +13,9 @@ export function BandeauInventaire() {
   return (
     <div
       role="status"
-      className="bandeau-systeme border-b border-filet bg-carte-2 px-3 py-2 text-center text-[13px] leading-snug text-encre-2"
+      className="border-b border-filet bg-carte-2 px-4 py-2 text-center text-[13px] leading-snug text-encre-2"
     >
-      <span className="mx-auto block max-w-[34rem] text-balance">{TEXTE_BANDEAU_INVENTAIRE}</span>
+      {TEXTE_BANDEAU_INVENTAIRE}
     </div>
   )
 }

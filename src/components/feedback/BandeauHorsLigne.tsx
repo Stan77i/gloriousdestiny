@@ -8,12 +8,10 @@ export function BandeauHorsLigne() {
     <div
       role="status"
       aria-live="polite"
-      className="bandeau-systeme bg-or px-3 py-2 text-center text-sm font-semibold text-sur-or"
+      className="bg-or px-4 py-2 text-center text-sm font-semibold text-sur-or"
     >
-      <span className="mx-auto block max-w-[40rem] text-balance">
-        Vous êtes hors ligne. Les dépenses, réceptions fournisseur et versements seront synchronisés
-        au retour du réseau. Les commandes et réservations exigent une connexion.
-      </span>
+      Vous êtes hors ligne. Les dépenses, réceptions fournisseur et versements seront synchronisés
+      au retour du réseau. Les commandes et réservations exigent une connexion.
     </div>
   )
 }
