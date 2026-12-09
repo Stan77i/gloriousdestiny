@@ -29,7 +29,7 @@ Le flux Realtime écoute les tables pertinentes et déclenche une actualisation 
 
 - `bash scripts/test-db.sh` : réussi. Toutes les migrations locales ont été rejouées dans PostgreSQL local temporaire; tous les tests SQL et les scénarios de concurrence ont passé.
 - `npm run -s check` : réussi. Types, lint, formatage, 67 fichiers de test et 497 tests Vitest, build de production et scan des secrets ont passé.
-- `git diff --check` : réussi avant commit. Le scan a signalé zéro secret parmi 795 fichiers analysés.
+- `git diff --check` : réussi avant commit. Le scan a signalé zéro secret parmi 796 fichiers analysés.
 - `npm run -s check:supabase` : n’a pas contrôlé un environnement Supabase local, car les identifiants ne sont pas configurés dans `.env.local`.
 - Le build signale encore des bundles minifiés de plus de 500 kB. Le build termine avec succès; cet avertissement n’a pas été traité dans ce périmètre.
 
