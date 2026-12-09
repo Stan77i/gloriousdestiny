@@ -1017,6 +1017,15 @@
   --barre-onglets: calc(5.25rem + var(--zone-bas));
 }
 @layer components {
+  /* Les bandeaux placés avant l'écran absorbent la zone de l'encoche une seule fois. */
+  .bandeau-systeme {
+    padding-top: calc(0.5rem + var(--zone-haut));
+  }
+  html[data-app] .app-coquille:has(.bandeau-systeme) .app-haut,
+  html[data-app] .app-coquille:has(.bandeau-systeme) .app-entete {
+    padding-top: 0.75rem;
+  }
+
   .app-haut {
     padding-top: calc(var(--zone-haut) + 0.75rem);
   }
