@@ -159,6 +159,8 @@ export type Database = {
           entite: string
           entite_id: string | null
           id: number
+          module: string | null
+          origine: string | null
         }
         ComputedFields: never
         Insert: {
@@ -170,6 +172,8 @@ export type Database = {
           entite: string
           entite_id?: string | null
           id?: never
+          module?: string | null
+          origine?: string | null
         }
         Update: {
           action?: string
@@ -180,6 +184,8 @@ export type Database = {
           entite?: string
           entite_id?: string | null
           id?: never
+          module?: string | null
+          origine?: string | null
         }
         Relationships: []
       }
@@ -1603,6 +1609,27 @@ export type Database = {
           },
         ]
       }
+      audit_logs_lues: {
+        Row: {
+          evenement_id: string
+          lu_at: string
+          source: string
+          user_id: string
+        }
+        Insert: {
+          evenement_id: string
+          lu_at?: string
+          source: string
+          user_id: string
+        }
+        Update: {
+          evenement_id?: string
+          lu_at?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       paiements: {
         Row: {
           annule_at: string | null
@@ -2982,6 +3009,23 @@ export type Database = {
       inventaire_ouverture_a_compter: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      journal_centralise: {
+        Args: {
+          p_au?: string | null
+          p_auteur?: string | null
+          p_du?: string | null
+          p_limite?: number
+          p_module?: string | null
+          p_page?: number
+          p_recherche?: string | null
+          p_vue?: string
+        }
+        Returns: Json
+      }
+      journal_marquer_consulte: {
+        Args: { p_evenement_id: string; p_source: string }
+        Returns: undefined
       }
       lister_receptions: { Args: { p_limite?: number }; Returns: Json }
       livrer_commande: { Args: { p_id: string }; Returns: Json }

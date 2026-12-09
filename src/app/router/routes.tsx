@@ -353,6 +353,19 @@ export const routes: RouteObject[] = [
               }
             },
           },
+          {
+            path: 'historique',
+            lazy: async () => {
+              const { PageAdminJournal } = await import('@/pages/admin/PageAdminJournal')
+              return {
+                element: (
+                  <RequireStaff roles={[]}>
+                    <PageAdminJournal />
+                  </RequireStaff>
+                ),
+              }
+            },
+          },
           { ...routeSystemeDesign, path: 'systeme-design' },
         ],
       },
