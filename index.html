@@ -120,7 +120,7 @@
         >
           Nous écrire sur WhatsApp
         </a>
-        <button type="button" onclick="location.reload()">Réessayer</button>
+        <button type="button" onclick="gdRelancerProprement()">Réessayer</button>
       </div>
     </div>
     <noscript>
@@ -146,6 +146,26 @@
           if (!s) return
           s.className = 'visible'
           document.getElementById('root').style.display = 'none'
+        }
+        function gdRelancerProprement() {
+          var cible = location.pathname + '?gd-reset=' + Date.now() + location.hash
+          var desinscriptions = []
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              desinscriptions = navigator.serviceWorker.getRegistrations().then(function (liste) {
+                return Promise.all(
+                  liste.map(function (enregistrement) {
+                    return enregistrement.unregister()
+                  }),
+                )
+              })
+            }
+          } catch (e) {}
+          Promise.resolve(desinscriptions)
+            .catch(function () {})
+            .then(function () {
+              location.replace(cible)
+            })
         }
         window.gdDemarre = function () {
           if (ancien) return
