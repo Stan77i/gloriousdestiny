@@ -5,6 +5,7 @@ import { Bouton } from '@/components/ui/Bouton'
 import { Interrupteur } from '@/components/ui/Champs'
 import { Modale } from '@/components/ui/Modale'
 import { cx } from '@/lib/cx'
+import { marquerNotificationsClienteLues } from '@/services/notificationsCliente.service'
 import { activerAlerteNavigateur, alerteNavigateurActive } from '../navigateur'
 import { basculerType, marquerLues, toutOublier, TYPES_CLIENTE, type TypeCliente } from './memoire'
 import { useNotificationsCliente } from './useNotificationsCliente'
@@ -24,6 +25,15 @@ export function CentreCliente() {
   const { toutes, nonLues, etat } = useNotificationsCliente()
   const naviguer = useNavigate()
   const nb = nonLues.length
+  const telephone = etat.suivis[0]?.telephone
+
+  const marquerCommeLues = (cles: string[]) => {
+    marquerLues(cles)
+    const ids = toutes
+      .filter((n) => cles.includes(n.cle) && n.persistante && n.id !== undefined)
+      .map((n) => n.id as number)
+    if (telephone && ids.length > 0) void marquerNotificationsClienteLues(telephone, ids)
+  }
 
   return (
     <>
@@ -52,14 +62,14 @@ export function CentreCliente() {
           setOuvert(false)
         }}
         titre="Vos notifications"
-        description="Vos commandes, vos rendez-vous et les articles que vous attendez. Gardé sur cet appareil uniquement."
+        description="Vos commandes, vos rendez-vous et les articles que vous attendez."
         pied={
           <Bouton
             variante="secondaire"
             icone={<CheckCheck />}
             disabled={nb === 0}
             onClick={() => {
-              marquerLues(nonLues.map((n) => n.cle))
+              marquerCommeLues(nonLues.map((n) => n.cle))
             }}
           >
             Tout marquer comme lu
@@ -75,13 +85,13 @@ export function CentreCliente() {
           ) : (
             <ul className="flex flex-col gap-1.5">
               {toutes.map((n) => {
-                const lue = etat.lues.includes(n.cle)
+                const lue = n.lue ?? etat.lues.includes(n.cle)
                 return (
                   <li key={n.cle}>
                     <button
                       type="button"
                       onClick={() => {
-                        marquerLues([n.cle])
+                        marquerCommeLues([n.cle])
                         setOuvert(false)
                         void naviguer(n.lien)
                       }}

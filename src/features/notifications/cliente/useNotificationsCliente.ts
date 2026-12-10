@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CHEMINS } from '@/app/router/chemins'
 import { useDisponibilites, useProduits } from '@/features/catalogue/requetes'
 import { lienProduit } from '@/features/catalogue/liens'
@@ -12,8 +12,21 @@ import { suivreRendezVous } from '@/services/rendezvous.service'
 import { afficherAlerteNavigateur } from '../navigateur'
 import { genererNotifications, type NotifCliente } from './generer'
 import { lireEtat, type EtatCliente } from './memoire'
+import {
+  ecouterNotificationsCliente,
+  lireNotificationsCliente,
+  type NotificationClientePersistante,
+} from '@/services/notificationsCliente.service'
 
 const CLE_ANNONCEES = 'gd-notifications-annoncees'
+
+export type NotifClienteAffichee = NotifCliente & {
+  persistante?: true
+  id?: number
+  lue?: boolean
+  categorie?: NotificationClientePersistante['categorie']
+  priorite?: NotificationClientePersistante['priorite']
+}
 
 function lirePanierMaj(): string | null {
   try {
@@ -46,9 +59,25 @@ function useEtatCliente(): EtatCliente {
  */
 export function useNotificationsCliente() {
   const etat = useEtatCliente()
+  const queryClient = useQueryClient()
   const maintenant = useMaintenant(5 * 60_000)
   const produits = useProduits()
   const { lignes } = usePanier()
+  const telephone = etat.suivis[0]?.telephone ?? null
+  const persistantes = useQuery({
+    queryKey: ['notif-cliente', 'persistantes', telephone],
+    queryFn: () => lireNotificationsCliente(telephone as string),
+    enabled: telephone !== null,
+    refetchInterval: 5 * 60_000,
+    staleTime: 60_000,
+  })
+
+  useEffect(() => {
+    if (!telephone) return
+    return ecouterNotificationsCliente(() => {
+      void queryClient.invalidateQueries({ queryKey: ['notif-cliente', 'persistantes', telephone] })
+    })
+  }, [queryClient, telephone])
 
   const commandes = useQueries({
     queries: etat.suivis
@@ -72,14 +101,14 @@ export function useNotificationsCliente() {
   })
   const dispo = useDisponibilites(etat.alertes.map((a) => a.varianteId))
 
-  const toutes = useMemo<NotifCliente[]>(() => {
+  const toutes = useMemo<NotifClienteAffichee[]>(() => {
     const parVariante = new Map(
       (produits.data ?? []).flatMap((p) => p.variantes.map((v) => [v.id, p] as const)),
     )
     const nomsPanier = lignes
       .map((l) => parVariante.get(l.varianteId)?.nom)
       .filter((n): n is string => Boolean(n))
-    return genererNotifications({
+    const locales = genererNotifications({
       maintenant,
       premiereVisite: etat.premiereVisite,
       commandes: commandes
@@ -127,9 +156,11 @@ export function useNotificationsCliente() {
         lien: CHEMINS.panier,
       },
     }).filter((n) => !etat.coupes.includes(n.type))
-  }, [commandes, rdvs, dispo.data, produits.data, lignes, etat, maintenant])
+    const serveur = (persistantes.data ?? []).filter((n) => !etat.coupes.includes(n.type))
+    return [...serveur, ...locales].sort((a, b) => b.date.localeCompare(a.date))
+  }, [commandes, rdvs, dispo.data, produits.data, lignes, etat, maintenant, persistantes.data])
 
-  const nonLues = toutes.filter((n) => !etat.lues.includes(n.cle))
+  const nonLues = toutes.filter((n) => !(n.lue ?? etat.lues.includes(n.cle)))
 
   // Alerte du navigateur (si la visiteuse l'a autorisée) : une seule fois par notification,
   // deux au plus par visite, jamais la nuit.
